@@ -6,9 +6,11 @@ export function usePlayerLayout(_vodId: string) {
   const [chatOnLeft, setChatOnLeft] = useState(false);
 
   useEffect(() => {
-    // Combined media query: width-based breakpoint for desktop, orientation-based for touch devices
+    // Desktop: width-based breakpoints (stricter for portrait-oriented displays); touch devices: orientation-based
     const mql = window.matchMedia(
-      '(pointer: fine) and (max-width: 1024px), (pointer: coarse) and (orientation: portrait)'
+      `(pointer: fine) and (orientation: landscape) and (max-width: 1024px),
+       (pointer: fine) and (orientation: portrait) and (max-width: 1440px),
+       (pointer: coarse) and (orientation: portrait)`
     );
     setIsPortrait(mql.matches);
     const handler = (e: MediaQueryListEvent) => setIsPortrait(e.matches);
