@@ -20,6 +20,8 @@ export interface ChatReplayOptions {
   filter?: (text: string) => boolean;
   onMessages: (messages: Comment[]) => void;
   onLoadingChange?: (loading: boolean) => void;
+  /** Comments found when (re)loading at a playback position (0 = no chat there). */
+  onPage?: (count: number) => void;
   intervalMs?: number;
 }
 
@@ -213,6 +215,7 @@ export class ChatReplayEngine {
       this.comments = data.comments;
       this.cursor = data.cursor;
     }
+    this.opts.onPage?.(this.comments.length);
     this.opts.onLoadingChange?.(false);
     if (this.opts.isPlaying()) this.startLoop();
   }

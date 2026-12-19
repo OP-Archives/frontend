@@ -4,9 +4,13 @@
 
 - `apps/web` — Vite + React website (overpowered.tv)
 - `apps/native` — Expo / React Native app for iOS, Android, Android TV, Apple TV (react-native-tvos)
-- `packages/core` — shared, platform-agnostic TypeScript: API types, API client, helpers, device sync
+- `packages/core` — shared TypeScript used by both apps:
+  - `@op/core`: API types and client, query definitions, helpers, chat replay engine and emote parsing,
+    YouTube part math, resume positions and tracker, chat settings, device sync
+  - `@op/core/react`: `ArchiveProvider`, data hooks (`useVods`, `useTenant`, ...), `usePrefetch`, `useChatReplay`
 
-Put anything that doesn't touch the DOM or React Native in `packages/core`, so both apps share it.
+Anything that doesn't draw UI belongs in `packages/core`. The apps keep only rendering and
+platform glue (DOM scrolling, video players, storage adapters). Don't duplicate logic between apps.
 
 ## Do
 

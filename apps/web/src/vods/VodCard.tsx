@@ -1,5 +1,5 @@
 import type { VodListItem } from '@op/core';
-import { toHHMMSS, getImage } from '@op/core';
+import { isWithinCdnWindow, toHHMMSS, getImage } from '@op/core';
 import { motion } from 'framer-motion';
 import React from 'react';
 import { Link } from 'react-router-dom';
@@ -24,7 +24,7 @@ const getThumbnail = (vod: VodListItem) => {
 const VodCard = React.memo(function VodCard({ vod, priority }: { vod: VodListItem; priority?: boolean }) {
   const { tenant: tenantParam } = useTypedParams<{ tenant: string }>();
   const { cdnEnabled } = useTenantContext();
-  const isRecent = Date.now() - new Date(vod.created_at).getTime() <= 14 * 24 * 60 * 60 * 1000;
+  const isRecent = isWithinCdnWindow(vod.created_at);
 
   let defaultRoute = 'manual';
   if (!vod.is_live) {

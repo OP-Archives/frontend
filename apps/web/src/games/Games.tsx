@@ -1,11 +1,10 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useGames, usePrefetch } from '@op/core/react';
 import { useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useGamesFilters, GamesFiltersBar } from './GamesFilters';
 import { GamesGrid } from './GamesGrid';
 import { PaginationControls } from '@/components/ui/PaginationControls';
 import { useTenantContext } from '@/contexts/TenantContext';
-import { useGames, prefetchNextPageGames } from '@/hooks/useGames';
 
 export function Games() {
   const {
@@ -18,7 +17,7 @@ export function Games() {
     setInputGame,
     debouncedSetGame,
   } = useGamesFilters();
-  const queryClient = useQueryClient();
+  const prefetch = usePrefetch();
   const tenantCtx = useTenantContext();
 
   const { data, isLoading } = useGames(tenant, queryKeyParams);
@@ -28,9 +27,9 @@ export function Games() {
 
   useEffect(() => {
     if (totalPages !== null && state.page < totalPages) {
-      prefetchNextPageGames(queryClient, { ...queryKeyParams, slug: tenant });
+      prefetch.games(tenant, { ...queryKeyParams, page: state.page + 1 });
     }
-  }, [state.page, totalPages, queryKeyParams, queryClient]);
+  }, [state.page, totalPages, queryKeyParams, prefetch, tenant]);
 
   return (
     <div className="w-full">
@@ -69,13 +68,7 @@ export function Games() {
             ...(state.filter === 'Date' && state.filterEndDate ? { to: state.filterEndDate } : {}),
             ...(state.filter === 'Game' && state.filterGame ? { game: state.filterGame } : {}),
           }}
-          onHoverPage={(targetPage) =>
-            prefetchNextPageGames(queryClient, {
-              ...queryKeyParams,
-              slug: tenant,
-              page: targetPage,
-            })
-          }
+          onHoverPage={(targetPage) => prefetch.games(tenant, { ...queryKeyParams, page: targetPage })}
         />
       </div>
     </div>

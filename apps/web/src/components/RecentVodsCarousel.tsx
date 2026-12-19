@@ -1,5 +1,5 @@
 import type { RecentVod, VodListItem } from '@op/core';
-import { toHHMMSS } from '@op/core';
+import { isWithinCdnWindow, toHHMMSS } from '@op/core';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -93,7 +93,7 @@ export function RecentVodsCarousel({ recentVods, isLoading }: RecentVodsCarousel
             className="flex [scrollbar-width:none] gap-2 overflow-x-auto [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
             {visibleItems(recentVods).map((vod) => {
-              const isRecent = Date.now() - new Date(vod.created_at).getTime() <= 14 * 24 * 60 * 60 * 1000;
+              const isRecent = isWithinCdnWindow(vod.created_at);
               let defaultRoute = 'manual';
               if (!vod.is_live) {
                 if (vod.vod_uploads?.length > 0) {

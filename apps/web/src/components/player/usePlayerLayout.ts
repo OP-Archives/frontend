@@ -1,3 +1,4 @@
+import { CHAT_SETTINGS_KEY, parseChatSettings } from '@op/core';
 import { useEffect, useState } from 'react';
 import { safeLocalStorage } from '@/utils/safeLocalStorage';
 
@@ -19,17 +20,7 @@ export function usePlayerLayout(_vodId: string) {
   }, []);
 
   useEffect(() => {
-    const savedSettings = safeLocalStorage.getItem('chat-settings');
-    if (savedSettings) {
-      try {
-        const settings = JSON.parse(savedSettings) || {};
-        if (settings.chatOnLeft !== undefined) {
-          setChatOnLeft(Boolean(settings.chatOnLeft));
-        }
-      } catch (e) {
-        console.error('Failed to parse chat settings from localStorage', e);
-      }
-    }
+    setChatOnLeft(parseChatSettings(safeLocalStorage.getItem(CHAT_SETTINGS_KEY)).chatOnLeft);
   }, []);
 
   return { isPortrait, chatOnLeft, setChatOnLeft };

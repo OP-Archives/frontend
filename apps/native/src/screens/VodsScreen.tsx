@@ -1,8 +1,7 @@
 import { formatTime } from '@op/core';
 import type { VodListItem } from '@op/core';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useVodsInfinite } from '@op/core/react';
 import { FlatList, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { archiveClient } from '../api';
 import { Focusable } from '../components/Focusable';
 import { Centered, Screen } from '../components/Screen';
 import { useNav } from '../navigation';
@@ -15,14 +14,7 @@ export function VodsScreen({ tenant, displayName }: { tenant: string; displayNam
   const { width } = useWindowDimensions();
   const columns = Math.max(1, Math.floor(width / scale(isTV ? 380 : 340)));
 
-  const query = useInfiniteQuery({
-    queryKey: ['vods', tenant, 'infinite'],
-    initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) =>
-      archiveClient.vods.list(tenant, { page: String(pageParam), limit: String(PAGE_SIZE) }, { signal }),
-    getNextPageParam: (last) => (last.meta.page * last.meta.limit < last.meta.total ? last.meta.page + 1 : undefined),
-    staleTime: 5 * 60 * 1000,
-  });
+  const query = useVodsInfinite(tenant, PAGE_SIZE);
 
   const vods = query.data?.pages.flatMap((p) => p.data) ?? [];
 

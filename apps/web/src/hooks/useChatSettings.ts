@@ -1,17 +1,16 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  CHAT_SETTINGS_KEY,
+  DEFAULT_CHAT_SETTINGS,
+  buildChatFilter,
+  parseChatSettings,
+  patchChatSettings,
+} from '@op/core';
+import { useState, useEffect, useCallback } from 'react';
 import { useDebouncedCallback } from '@/hooks/debounceHelper';
 import { DEFAULT_CHAT_WIDTH_MOBILE, DEFAULT_CHAT_WIDTH_TABLET, DEFAULT_CHAT_WIDTH_DESKTOP } from '@/utils/constants';
 import { safeLocalStorage } from '@/utils/safeLocalStorage';
 
-const DEFAULT_SETTINGS = {
-  chatWidth: undefined as number | undefined,
-  showTimestamp: false,
-  filterWords: [] as string[],
-  fontFamily: 'ui-sans-serif, system-ui, -apple-system, sans-serif',
-  messageFontSize: 14,
-  chatOnLeft: false,
-  userChatDelay: 0,
-};
+const DEFAULT_SETTINGS = DEFAULT_CHAT_SETTINGS;
 
 function getResponsiveDefaultWidth(): number | undefined {
   if (typeof window === 'undefined') return undefined;
@@ -32,8 +31,8 @@ export interface UseChatSettingsReturn {
   setMessageFontSize: (v: number) => void;
   chatOnLeft: boolean;
   setChatOnLeft: (v: boolean) => void;
-  filterRegex: RegExp | null;
-  setFilterRegex: (v: RegExp | null) => void;
+  /** Word filter from the saved filterWords (shared with the app). */
+  chatFilter: ((text: string) => boolean) | undefined;
   userChatDelay: number;
   setUserChatDelay: (v: number) => void;
   resetAll: () => void;
@@ -46,62 +45,20 @@ export function useChatSettings(): UseChatSettingsReturn {
   const [fontFamily, setFontFamily] = useState(DEFAULT_SETTINGS.fontFamily);
   const [messageFontSize, setMessageFontSize] = useState(DEFAULT_SETTINGS.messageFontSize);
   const [chatOnLeft, setChatOnLeft] = useState(DEFAULT_SETTINGS.chatOnLeft);
-  const [filterRegex, setFilterRegex] = useState<RegExp | null>(null);
+  const [chatFilter, setChatFilter] = useState<((text: string) => boolean) | undefined>(undefined);
   const [userChatDelay, setUserChatDelay] = useState(DEFAULT_SETTINGS.userChatDelay);
-  const filterRegexRef = useRef<RegExp | null>(null);
-
-  useEffect(() => {
-    filterRegexRef.current = filterRegex;
-  }, [filterRegex]);
-
   const loadSettings = useCallback(() => {
-    const savedSettings = safeLocalStorage.getItem('chat-settings');
-    let hasChatWidth = false;
+    const settings = parseChatSettings(safeLocalStorage.getItem(CHAT_SETTINGS_KEY));
+    if (settings.hasChatWidth) setChatWidth(settings.chatWidth);
+    setShowTimestamp(settings.showTimestamp);
+    setFontFamily(settings.fontFamily);
+    setMessageFontSize(settings.messageFontSize);
+    setChatOnLeft(settings.chatOnLeft);
+    setChatFilter(() => buildChatFilter(settings.filterWords));
 
-    if (savedSettings) {
-      try {
-        const settings = JSON.parse(savedSettings);
-
-        if (settings.chatWidth !== undefined) {
-          setChatWidth(settings.chatWidth as number);
-          hasChatWidth = true;
-        }
-        if (settings.showTimestamp !== undefined) {
-          setShowTimestamp(Boolean(settings.showTimestamp));
-        }
-        if (settings.fontFamily && typeof settings.fontFamily === 'string') {
-          setFontFamily(settings.fontFamily);
-          document.documentElement.style.setProperty('--chat-font-family', settings.fontFamily);
-        }
-        if (settings.messageFontSize && typeof settings.messageFontSize === 'number') {
-          setMessageFontSize(settings.messageFontSize);
-          document.documentElement.style.setProperty('--chat-font-size-message', `${settings.messageFontSize}px`);
-          document.documentElement.style.setProperty(
-            '--chat-font-size-timestamp',
-            `${Math.round(settings.messageFontSize * 0.857)}px`
-          );
-        }
-        if (settings.chatOnLeft !== undefined) {
-          setChatOnLeft(Boolean(settings.chatOnLeft));
-        }
-
-        const words = (settings.filterWords as string[]) || [];
-        if (words.length > 0) {
-          const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-          setFilterRegex(new RegExp(`\\b(${escaped.join('|')})\\b`, 'gi'));
-        } else {
-          setFilterRegex(null);
-        }
-      } catch (e) {
-        console.error('Failed to parse chat settings from localStorage', e);
-      }
-    }
-
-    if (!hasChatWidth) {
+    if (!settings.hasChatWidth) {
       const responsiveDefault = getResponsiveDefaultWidth();
-      if (responsiveDefault !== undefined) {
-        setChatWidth(responsiveDefault);
-      }
+      if (responsiveDefault !== undefined) setChatWidth(responsiveDefault);
     }
   }, []);
 
@@ -122,42 +79,17 @@ export function useChatSettings(): UseChatSettingsReturn {
   }, [messageFontSize]);
 
   useEffect(() => {
-    const loadFilterRegex = () => {
-      const savedSettings = safeLocalStorage.getItem('chat-settings');
-      if (savedSettings) {
-        try {
-          const settings = JSON.parse(savedSettings);
-          const words = (settings.filterWords as string[]) || [];
-          if (words.length > 0) {
-            const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-            setFilterRegex(new RegExp(`\\b(${escaped.join('|')})\\b`, 'gi'));
-          } else {
-            setFilterRegex(null);
-          }
-        } catch (e) {
-          console.error('Failed to parse filter words', e);
-        }
-      }
-    };
-
-    loadFilterRegex();
-    window.addEventListener('chat-settings-updated', loadFilterRegex);
-    return () => window.removeEventListener('chat-settings-updated', loadFilterRegex);
+    const reloadFilter = () =>
+      setChatFilter(() => buildChatFilter(parseChatSettings(safeLocalStorage.getItem(CHAT_SETTINGS_KEY)).filterWords));
+    window.addEventListener('chat-settings-updated', reloadFilter);
+    return () => window.removeEventListener('chat-settings-updated', reloadFilter);
   }, []);
 
   const saveSetting = useCallback((key: string, value: unknown) => {
-    const savedSettings = safeLocalStorage.getItem('chat-settings');
-    let settings: Record<string, unknown> = {};
-    if (savedSettings) {
-      try {
-        settings = JSON.parse(savedSettings) || {};
-      } catch (e) {
-        console.error('Failed to parse chat settings from localStorage', e);
-      }
-    }
-    settings[key] = value;
-    safeLocalStorage.setItem('chat-settings', JSON.stringify(settings));
-
+    safeLocalStorage.setItem(
+      CHAT_SETTINGS_KEY,
+      patchChatSettings(safeLocalStorage.getItem(CHAT_SETTINGS_KEY), { [key]: value })
+    );
     if (key === 'filterWords') {
       window.dispatchEvent(new Event('chat-settings-updated'));
     }
@@ -170,14 +102,14 @@ export function useChatSettings(): UseChatSettingsReturn {
   }, 300);
 
   const resetAll = useCallback(() => {
-    safeLocalStorage.removeItem('chat-settings');
+    safeLocalStorage.setItem(CHAT_SETTINGS_KEY, '{}');
     setChatWidth(DEFAULT_SETTINGS.chatWidth);
     setShowTimestamp(DEFAULT_SETTINGS.showTimestamp);
     setFontFamily(DEFAULT_SETTINGS.fontFamily);
     setMessageFontSize(DEFAULT_SETTINGS.messageFontSize);
     setChatOnLeft(DEFAULT_SETTINGS.chatOnLeft);
     setUserChatDelay(DEFAULT_SETTINGS.userChatDelay);
-    setFilterRegex(null);
+    setChatFilter(undefined);
     document.documentElement.style.removeProperty('--chat-font-family');
     document.documentElement.style.removeProperty('--chat-font-size-message');
     document.documentElement.style.removeProperty('--chat-font-size-timestamp');
@@ -194,8 +126,7 @@ export function useChatSettings(): UseChatSettingsReturn {
     setMessageFontSize,
     chatOnLeft,
     setChatOnLeft,
-    filterRegex,
-    setFilterRegex,
+    chatFilter,
     userChatDelay,
     setUserChatDelay: debouncedDelayChange,
     resetAll,

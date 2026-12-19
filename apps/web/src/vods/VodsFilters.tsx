@@ -1,11 +1,10 @@
-import type { Tenant } from '@op/core';
+import type { Tenant, VodsQueryParams } from '@op/core';
 import { useEffect, useMemo, useState } from 'react';
 import FilterBar from '@/components/ui/FilterBar';
 import { useTenantContext } from '@/contexts/TenantContext';
 import { useDebouncedSetter } from '@/hooks/debounceHelper';
 import { useListFilters } from '@/hooks/useListFilters';
 import { useTypedParams } from '@/hooks/useTypedParams';
-import type { VodsQueryParams } from '@/hooks/useVods';
 
 const FILTERS = ['Default', 'Date', 'Title', 'Game'];
 const PLATFORMS = ['All', 'Twitch', 'Kick'];

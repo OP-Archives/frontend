@@ -1,3 +1,4 @@
+import { CHAT_SETTINGS_KEY, DEFAULT_CHAT_SETTINGS, parseChatSettings, patchChatSettings } from '@op/core';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, Plus, Trash2, Type, RotateCcw, AlertTriangle } from 'lucide-react';
 import { useState, useEffect, ChangeEvent } from 'react';
@@ -18,14 +19,7 @@ const FONT_OPTIONS = [
   { label: 'System Serif', value: 'ui-serif, Georgia, Cambria, serif' },
 ];
 
-const DEFAULT_SETTINGS = {
-  chatWidth: undefined,
-  showTimestamp: false,
-  filterWords: [],
-  fontFamily: 'ui-sans-serif, system-ui, -apple-system, sans-serif',
-  messageFontSize: 14,
-  chatOnLeft: false,
-};
+const DEFAULT_SETTINGS = DEFAULT_CHAT_SETTINGS;
 
 interface ChatSettingsModalProps {
   userChatDelay: number;
@@ -74,27 +68,12 @@ export default function ChatSettingsModal(props: ChatSettingsModalProps) {
 
   useEffect(() => {
     if (showModal) {
-      const savedSettings = safeLocalStorage.getItem('chat-settings');
-      if (savedSettings) {
-        try {
-          const parsed = JSON.parse(savedSettings) || {};
-          if (parsed.filterWords && Array.isArray(parsed.filterWords)) {
-            setFilterWords(parsed.filterWords as string[]);
-          }
-          if (parsed.fontFamily && typeof parsed.fontFamily === 'string') {
-            setFontFamily(parsed.fontFamily);
-            setCustomFont('');
-          }
-          if (parsed.messageFontSize && typeof parsed.messageFontSize === 'number') {
-            setMessageFontSize(parsed.messageFontSize);
-          }
-          if (parsed.chatOnLeft !== undefined) {
-            setChatOnLeft(Boolean(parsed.chatOnLeft));
-          }
-        } catch (e) {
-          console.error('Failed to parse chat settings from localStorage', e);
-        }
-      }
+      const parsed = parseChatSettings(safeLocalStorage.getItem(CHAT_SETTINGS_KEY));
+      setFilterWords(parsed.filterWords);
+      setFontFamily(parsed.fontFamily);
+      setCustomFont('');
+      setMessageFontSize(parsed.messageFontSize);
+      setChatOnLeft(parsed.chatOnLeft);
     }
   }, [showModal, setFontFamily, setMessageFontSize, setChatOnLeft]);
 
@@ -106,29 +85,11 @@ export default function ChatSettingsModal(props: ChatSettingsModalProps) {
   }, 300);
 
   const saveSetting = (key: string, value: unknown) => {
-    if (value === undefined) {
-      const savedSettings = safeLocalStorage.getItem('chat-settings');
-      if (savedSettings) {
-        try {
-          const settings = JSON.parse(savedSettings) || {};
-          delete settings[key];
-          safeLocalStorage.setItem('chat-settings', JSON.stringify(settings));
-        } catch {}
-      }
-      return;
-    }
-    const savedSettings = safeLocalStorage.getItem('chat-settings');
-    let settings: Record<string, unknown> = {};
-    if (savedSettings) {
-      try {
-        settings = JSON.parse(savedSettings) || {};
-      } catch (e) {
-        console.error('Failed to parse chat settings from localStorage', e);
-      }
-    }
-    settings[key] = value;
-    safeLocalStorage.setItem('chat-settings', JSON.stringify(settings));
-
+    // undefined removes the key (JSON drops it), restoring the default.
+    safeLocalStorage.setItem(
+      CHAT_SETTINGS_KEY,
+      patchChatSettings(safeLocalStorage.getItem(CHAT_SETTINGS_KEY), { [key]: value })
+    );
     if (key === 'filterWords') {
       window.dispatchEvent(new Event('chat-settings-updated'));
     }
@@ -208,7 +169,7 @@ export default function ChatSettingsModal(props: ChatSettingsModalProps) {
   };
 
   const handleResetAll = () => {
-    safeLocalStorage.removeItem('chat-settings');
+    safeLocalStorage.setItem(CHAT_SETTINGS_KEY, '{}');
     setFilterWords([]);
     setChatWidth(DEFAULT_SETTINGS.chatWidth);
     setShowTimestamp(DEFAULT_SETTINGS.showTimestamp);

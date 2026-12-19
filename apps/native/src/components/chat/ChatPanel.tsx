@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import type { NativeChatSettings } from '../../chatSettings';
 import { colors, isTV, scale } from '../../theme';
-import type { ChatReplay } from '../../useChatReplay';
+import type { ChatReplay } from '@op/core/react';
 import { Focusable } from '../Focusable';
 import { ChatMessage } from './ChatMessage';
 

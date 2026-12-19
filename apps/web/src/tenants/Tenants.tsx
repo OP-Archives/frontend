@@ -1,3 +1,4 @@
+import { useRecentVods, useTenants } from '@op/core/react';
 import { ArrowRight } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -5,8 +6,6 @@ import { TwitchIcon, KickIcon } from '@/assets/icons';
 import { Background } from '@/components/Background';
 import { RecentVodsCarousel } from '@/components/RecentVodsCarousel';
 import { PaginationControls } from '@/components/ui/PaginationControls';
-import { useRecentVods } from '@/hooks/useRecentVods';
-import { useTenants } from '@/hooks/useTenants';
 
 const platformConfig: Record<string, { icon: typeof TwitchIcon; color: string }> = {
   twitch: { icon: TwitchIcon, color: '#9146FF' },

@@ -1,6 +1,14 @@
-import type { VodDetail, VODUpload, PartInfo, PlayerState } from '@op/core';
-import { convertTimestamp } from '@op/core';
-import { useEffect, useRef, useState, ChangeEvent } from 'react';
+import type { PartInfo, PlayerState } from '@op/core';
+import {
+  ResumeTracker,
+  convertTimestamp,
+  locateInParts,
+  partTimeToVodTime,
+  youtubeChatDelay,
+  youtubeParts,
+} from '@op/core';
+import { useVod } from '@op/core/react';
+import { useCallback, useEffect, useMemo, useRef, useState, ChangeEvent } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useLocation, useParams } from 'react-router-dom';
 import BaseVod from './BaseVod';
@@ -11,7 +19,6 @@ import Loading from '@/components/ui/Loading';
 import { NotFound } from '@/components/ui/NotFound';
 import VideoObjectJsonLd from '@/components/ui/VideoObjectJsonLd';
 import { useTenantContext } from '@/contexts/TenantContext';
-import { archiveClient } from '@/utils/archive-client';
 import { getResumePosition, saveResumePosition, clearResumePosition } from '@/utils/positionStorage';
 
 export interface YoutubeVodProps {
@@ -28,150 +35,67 @@ export default function YoutubeVod(props: YoutubeVodProps) {
   const { vodId = '', tenant = '' } = params;
   const channel = tenant;
   const { tenant: tenantData } = useTenantContext();
-  const [vod, setVod] = useState<VodDetail | undefined>(undefined);
-  const [youtube, setYoutube] = useState<VODUpload[] | undefined>(undefined);
+  const { data: vod } = useVod(channel, vodId);
+  const youtube = useMemo(() => (vod ? youtubeParts(vod, type as 'live' | 'vod' | undefined) : undefined), [vod, type]);
+  const delay = useMemo(() => (vod && youtube ? youtubeChatDelay(vod, youtube) : undefined), [vod, youtube]);
   const [part, setPart] = useState<PartInfo | null>(null);
-  const [delay, setDelay] = useState<number | undefined>(undefined);
   const [userChatDelay, setUserChatDelay] = useState(0);
   const [playerState, setPlayerState] = useState<PlayerState>(-1);
   const playerRef = useRef<HTMLVideoElement | null>(null);
 
   const { isPortrait, chatOnLeft, setChatOnLeft } = usePlayerLayout(vodId);
 
-  useEffect(() => {
-    const abortController = new AbortController();
-
-    const fetchVod = async () => {
-      try {
-        const response = await archiveClient.vods.get(channel, vodId!, {
-          signal: abortController.signal,
-        });
-        if (!response.success) {
-          throw response;
-        }
-        const data = response.data;
-        setVod(data);
-        if (!type) {
-          const useType = data.vod_uploads.some((upload: VODUpload) => upload.type === 'live') ? 'live' : 'vod';
-          setYoutube(data.vod_uploads.filter((upload: VODUpload) => upload.type === useType));
-        } else {
-          setYoutube(data.vod_uploads.filter((upload: VODUpload) => upload.type === type));
-        }
-      } catch (e) {
-        if ((e as Error).name !== 'AbortError') {
-          console.error(e);
-        }
-      }
-    };
-    fetchVod();
-    return () => {
-      abortController.abort();
-    };
-  }, [vodId, type, channel]);
-
+  // Where to start: ?t= / ?part= from the URL, otherwise the saved resume position.
   useEffect(() => {
     if (!youtube || !vodId) return;
-
     const search = new URLSearchParams(location.search);
     const timestampQuery = search.get('t');
     let timestamp = timestampQuery !== null ? convertTimestamp(timestampQuery) : 0;
     const partQuery = search.get('part');
-    let tmpPart = partQuery !== null ? parseInt(partQuery) : 1;
     if (timestamp === 0) {
-      const savedPosition = getResumePosition(vodId, 'vod_', tenant);
-      if (savedPosition !== null && savedPosition > 0) {
-        console.info(`Resuming Playback from ${savedPosition}`);
-        timestamp = savedPosition;
+      const saved = getResumePosition(vodId, 'vod_', tenant);
+      if (saved !== null && saved > 0) {
+        console.info(`Resuming Playback from ${saved}`);
+        timestamp = saved;
       }
     }
-    for (const data of youtube) {
-      if (data.duration !== null && data.duration > timestamp) {
-        tmpPart = data.part ?? youtube.indexOf(data) + 1;
-        break;
-      }
-      timestamp -= data.duration ?? 0;
+    if (timestamp === 0 && partQuery !== null) {
+      setPart({ part: parseInt(partQuery), timestamp: 0 });
+      return;
     }
-    setPart({ part: tmpPart, timestamp });
-    return;
+    const { index, offset } = locateInParts(youtube, timestamp);
+    setPart({ part: youtube[index]?.part ?? index + 1, timestamp: offset });
   }, [location.search, vodId, youtube]);
 
-  useEffect(() => {
-    if (!youtube || !vod) return;
-    let totalYoutubeDuration = 0;
-    for (const data of youtube) {
-      if (!data.duration) {
-        continue;
-      }
-      totalYoutubeDuration += data.duration;
-    }
-    const tmpDelay = Math.max(0, vod.duration - totalYoutubeDuration);
-    setDelay(tmpDelay);
-    return;
-  }, [youtube, vod]);
+  /** Whole-VOD seconds for the current part and player position. */
+  const vodTime = useCallback(() => {
+    if (!youtube || !part) return 0;
+    const ytP = playerRef.current as { getCurrentTime?(): number } | null | undefined;
+    const index = Math.max(
+      0,
+      youtube.findIndex((v) => v.part === part.part)
+    );
+    return partTimeToVodTime(youtube, index, ytP?.getCurrentTime?.() ?? 0);
+  }, [youtube, part]);
 
-  const lastSaveRef = useRef<number>(0);
+  const tracker = useMemo(
+    () =>
+      new ResumeTracker({
+        save: (seconds) => saveResumePosition(vodId, seconds, 'vod_', tenant),
+        clear: () => clearResumePosition(vodId, 'vod_', tenant),
+      }),
+    [vodId, tenant]
+  );
 
   useEffect(() => {
     if (playerState === -1 || !vodId || !playerRef.current || !youtube || !part) return;
-
-    switch (playerState) {
-      case 0:
-        if (part.part === youtube.length) {
-          clearResumePosition(vodId, 'vod_', tenant);
-        }
-        break;
-      case 2:
-        const ytP = playerRef.current as { getCurrentTime?(): number } | null | undefined;
-        let pauseTime = ytP?.getCurrentTime?.() ?? 0;
-        if (pauseTime > 0) {
-          if (youtube) {
-            for (const video of youtube) {
-              if ((video.part ?? 0) >= part.part) break;
-              pauseTime += video.duration ?? 0;
-            }
-          }
-          saveResumePosition(vodId, pauseTime, 'vod_', tenant);
-        }
-        break;
-      default:
-        break;
-    }
-    return;
-  }, [playerState, vodId, playerRef, youtube, part]);
-
-  useEffect(() => {
-    if (playerState !== 1 || !vodId || !playerRef.current || !youtube || !part) return;
-
-    const interval = setInterval(() => {
-      const now = Date.now();
-      if (now - lastSaveRef.current > 10000) {
-        const ytP = playerRef.current as { getCurrentTime?(): number } | null | undefined;
-        let t = ytP?.getCurrentTime?.() ?? 0;
-        if (t > 0 && youtube) {
-          for (const video of youtube) {
-            if ((video.part ?? 0) >= part.part) break;
-            t += video.duration ?? 0;
-          }
-          saveResumePosition(vodId, t, 'vod_', tenant);
-          lastSaveRef.current = now;
-        }
-      }
-    }, 1000);
-
-    // Save immediately on play
-    const ytP = playerRef.current as { getCurrentTime?(): number } | null | undefined;
-    let t = ytP?.getCurrentTime?.() ?? 0;
-    if (t > 0 && youtube) {
-      for (const video of youtube) {
-        if ((video.part ?? 0) >= part.part) break;
-        t += video.duration ?? 0;
-      }
-      saveResumePosition(vodId, t, 'vod_', tenant);
-      lastSaveRef.current = Date.now();
-    }
-
+    if (playerState === 0) return tracker.ended(part.part === youtube[youtube.length - 1]?.part);
+    if (playerState === 2) return tracker.paused(vodTime());
+    if (playerState !== 1) return;
+    tracker.started(vodTime());
+    const interval = setInterval(() => tracker.playing(vodTime()), 1000);
     return () => clearInterval(interval);
-  }, [playerState, vodId, playerRef, youtube, part]);
+  }, [playerState, vodId, youtube, part, tracker, vodTime]);
 
   const handlePartChange = (evt: ChangeEvent<HTMLSelectElement>) => {
     const tmpPart = Number(evt.target.value) + 1;

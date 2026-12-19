@@ -51,20 +51,47 @@ export const ChatMessage = memo(function ChatMessage({
       <Text style={[text, styles.name, { color: nameColor }]}>{comment.display_name}</Text>
       <Text style={text}>: </Text>
       {tokens.map((t, i) => {
+        const gap = t.space ? ' ' : '';
         if (t.type === 'emote') {
-          return <Emote key={i} emote={t.emote} overlays={t.overlays} height={emoteHeight} />;
+          return <Emote key={i} emote={t.emote} overlays={t.overlays} height={emoteHeight} spaced={!!t.space} />;
+        }
+        if (t.type === 'emoji') {
+          return t.overlays.length ? (
+            <View
+              key={i}
+              style={[styles.emote, { height: emoteHeight, minWidth: emoteHeight }, t.space && styles.spaced]}
+            >
+              <Text style={[text, styles.emojiText]}>{t.text}</Text>
+              {t.overlays.map((o, j) => (
+                <Image
+                  key={`${o.id}-${j}`}
+                  source={emoteUrl(o, 2)}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="contain"
+                />
+              ))}
+            </View>
+          ) : (
+            <Text key={i} style={text}>
+              {t.text}
+              {gap}
+            </Text>
+          );
         }
         if (t.type === 'link') {
           return (
             <Text key={i} style={[text, styles.link]} onPress={() => Linking.openURL(t.url)}>
-              {t.text}{' '}
+              {t.text}
+              {gap}
             </Text>
           );
         }
         // One Text per word lets lines wrap between words around emotes.
-        return t.text.split(' ').map((w, j) => (
+        const words = t.text.split(' ');
+        return words.map((w, j) => (
           <Text key={`${i}-${j}`} style={text}>
-            {w}{' '}
+            {w}
+            {j < words.length - 1 ? ' ' : gap}
           </Text>
         ));
       })}
@@ -72,11 +99,21 @@ export const ChatMessage = memo(function ChatMessage({
   );
 });
 
-function Emote({ emote, overlays, height }: { emote: EmoteEntry; overlays: EmoteEntry[]; height: number }) {
+function Emote({
+  emote,
+  overlays,
+  height,
+  spaced,
+}: {
+  emote: EmoteEntry;
+  overlays: EmoteEntry[];
+  height: number;
+  spaced: boolean;
+}) {
   // Width isn't known until the image loads (emotes can be wide); start square.
   const [width, setWidth] = useState(emote.width && emote.height ? (emote.width / emote.height) * height : height);
   return (
-    <View style={[styles.emote, { height, width }]}>
+    <View style={[styles.emote, { height, width }, spaced && styles.spaced]}>
       <Image
         source={emoteUrl(emote, 2)}
         style={StyleSheet.absoluteFill}
@@ -103,5 +140,7 @@ const styles = StyleSheet.create({
   badgeText: { marginRight: 3 },
   name: { fontWeight: '700' },
   link: { color: colors.accent, textDecorationLine: 'underline' },
-  emote: { marginRight: 3 },
+  emote: { justifyContent: 'center', alignItems: 'center' },
+  spaced: { marginRight: 4 },
+  emojiText: { textAlign: 'center' },
 });

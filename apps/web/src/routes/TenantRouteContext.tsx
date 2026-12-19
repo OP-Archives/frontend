@@ -1,8 +1,7 @@
 import { normalizeCdnBase } from '@op/core';
-import { useQuery } from '@tanstack/react-query';
+import { useTenant } from '@op/core/react';
 import { useLocation } from 'react-router-dom';
 import { TenantContext } from '@/contexts/TenantContext';
-import { archiveClient } from '@/utils/archive-client';
 
 export function TenantRouteContext({ children }: { children: React.ReactNode }) {
   const location = useLocation();
@@ -10,19 +9,8 @@ export function TenantRouteContext({ children }: { children: React.ReactNode }) 
   const currentTenant = isTenantRoute ? location.pathname.split('/')[1] : '';
   const isPlayerRoute = /^\/[^/]+\/(youtube|vods|cdn|manual|games)\/[^/]+$/.test(location.pathname);
 
-  const {
-    data: tenantRes,
-    isLoading,
-    isError,
-  } = useQuery({
-    queryKey: ['tenant', currentTenant],
-    queryFn: () => archiveClient.tenants.get(currentTenant),
-    enabled: !!currentTenant,
-    staleTime: 5 * 60 * 1000,
-    retry: 0,
-  });
+  const { data: currentTenantData, isLoading, isError } = useTenant(currentTenant);
 
-  const currentTenantData = tenantRes?.data;
   const cdnEnabled = currentTenantData?.cdn?.enabled ?? false;
   const rawCdnUrl = currentTenantData?.cdn?.baseUrl ?? '';
   const cdnBaseUrl = normalizeCdnBase(rawCdnUrl);

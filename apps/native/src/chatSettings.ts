@@ -1,63 +1,37 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { STORAGE_KEYS } from '@op/core';
+import { CHAT_SETTINGS_KEY, DEFAULT_CHAT_SETTINGS, STORAGE_KEYS, parseChatSettings, patchChatSettings } from '@op/core';
+import type { ChatSettings } from '@op/core';
 import { useCallback, useEffect, useState } from 'react';
 
-/**
- * Chat settings live under the same 'chat-settings' key and JSON shape as the website,
- * so they travel in sync codes. Fields the app doesn't use (chatWidth, fontFamily, ...)
- * are kept untouched.
- */
-export interface NativeChatSettings {
-  showTimestamp: boolean;
-  messageFontSize: number;
-  userChatDelay: number;
-  filterWords: string[];
-  showChat: boolean;
-}
+/** Chat settings in the shared 'chat-settings' format (see @op/core), so they travel in sync codes. */
+export type NativeChatSettings = ChatSettings;
 
-const KEY = 'chat-settings';
-const DEFAULTS: NativeChatSettings = {
-  showTimestamp: false,
-  messageFontSize: 14,
-  userChatDelay: 0,
-  filterWords: [],
-  showChat: true,
-};
-
-async function readRaw(): Promise<Record<string, unknown>> {
+async function write(patch: Partial<ChatSettings>) {
+  const [raw, metaRaw] = await Promise.all([
+    AsyncStorage.getItem(CHAT_SETTINGS_KEY),
+    AsyncStorage.getItem(STORAGE_KEYS.settingsUpdatedAt),
+  ]);
+  let meta: Record<string, number> = {};
   try {
-    return JSON.parse((await AsyncStorage.getItem(KEY)) || '{}');
+    meta = JSON.parse(metaRaw || '{}');
   } catch {
-    return {};
+    // start fresh
   }
-}
-
-async function write(patch: Partial<NativeChatSettings>) {
-  const current = await readRaw();
-  const meta = JSON.parse((await AsyncStorage.getItem(STORAGE_KEYS.settingsUpdatedAt)) || '{}');
-  meta[KEY] = Date.now();
+  meta[CHAT_SETTINGS_KEY] = Date.now();
   await AsyncStorage.multiSet([
-    [KEY, JSON.stringify({ ...current, ...patch })],
+    [CHAT_SETTINGS_KEY, patchChatSettings(raw, patch)],
     [STORAGE_KEYS.settingsUpdatedAt, JSON.stringify(meta)],
   ]);
 }
 
 export function useChatSettings() {
-  const [settings, setSettings] = useState<NativeChatSettings>(DEFAULTS);
+  const [settings, setSettings] = useState<ChatSettings>(DEFAULT_CHAT_SETTINGS);
 
   useEffect(() => {
-    readRaw().then((raw) =>
-      setSettings({
-        showTimestamp: typeof raw.showTimestamp === 'boolean' ? raw.showTimestamp : DEFAULTS.showTimestamp,
-        messageFontSize: typeof raw.messageFontSize === 'number' ? raw.messageFontSize : DEFAULTS.messageFontSize,
-        userChatDelay: typeof raw.userChatDelay === 'number' ? raw.userChatDelay : DEFAULTS.userChatDelay,
-        filterWords: Array.isArray(raw.filterWords) ? (raw.filterWords as string[]) : DEFAULTS.filterWords,
-        showChat: typeof raw.showChat === 'boolean' ? raw.showChat : DEFAULTS.showChat,
-      })
-    );
+    AsyncStorage.getItem(CHAT_SETTINGS_KEY).then((raw) => setSettings(parseChatSettings(raw)));
   }, []);
 
-  const update = useCallback((patch: Partial<NativeChatSettings>) => {
+  const update = useCallback((patch: Partial<ChatSettings>) => {
     setSettings((s) => ({ ...s, ...patch }));
     write(patch).catch(() => {});
   }, []);

@@ -51,6 +51,22 @@ export function emoteUrl(emote: Pick<EmoteEntry, 'id' | 'provider'>, size: 1 | 2
   }
 }
 
+/** Browser srcset for an emote (web); native picks one size with emoteUrl. */
+export function emoteSrcSet(emote: Pick<EmoteEntry, 'id' | 'provider'>): string {
+  switch (emote.provider) {
+    case 'FFZ':
+      return `${FFZ_CDN}/${emote.id}/1 1x, ${FFZ_CDN}/${emote.id}/2 2x, ${FFZ_CDN}/${emote.id}/4 4x`;
+    case 'BTTV':
+      return `${BTTV_CDN}/${emote.id}/1x 1x, ${BTTV_CDN}/${emote.id}/2x 2x, ${BTTV_CDN}/${emote.id}/3x 3x`;
+    case '7TV':
+      return [1, 2, 3, 4].map((n) => `${SEVENTV_CDN}/${emote.id}/${n}x.webp ${n}x`).join(', ');
+    case 'Kick':
+      return `${KICK_CDN}/${emote.id}/fullsize 1x`;
+    default:
+      return `${TWITCH_CDN}/emoticons/v2/${emote.id}/default/dark/1.0 1x, ${TWITCH_CDN}/emoticons/v2/${emote.id}/default/dark/2.0 2x, ${TWITCH_CDN}/emoticons/v2/${emote.id}/default/dark/3.0 4x`;
+  }
+}
+
 export function isZeroWidth(emote: EmoteEntry): boolean {
   return emote.provider === '7TV' && ((emote.flags ?? 0) & SEVENTV_ZERO_WIDTH) !== 0;
 }
@@ -70,53 +86,83 @@ export function buildEmoteLookup(emotes: Partial<ChatEmotes>): EmoteLookup {
   return lookup;
 }
 
-export type ChatToken =
+export type ChatToken = { space?: boolean } & (
   | { type: 'text'; text: string }
   | { type: 'link'; text: string; url: string }
   /** `overlays` are 7TV zero-width emotes drawn on top of this one. */
-  | { type: 'emote'; emote: EmoteEntry; overlays: EmoteEntry[] };
+  | { type: 'emote'; emote: EmoteEntry; overlays: EmoteEntry[] }
+  /** A run of emoji (kept together so ZWJ sequences and flags stay intact). Web draws it with Twemoji. */
+  | { type: 'emoji'; text: string; overlays: EmoteEntry[] }
+);
+
+const EMOJI = /[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u;
+// Joiners and modifiers that belong to the emoji before them.
+const EMOJI_JOINER = /[\u200D\uFE0F\u20E3\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]/u;
+
+/** Split a word into text and emoji runs. */
+export function splitEmoji(word: string): { text: string; emoji: boolean }[] {
+  const out: { text: string; emoji: boolean }[] = [];
+  for (const ch of word) {
+    const isEmoji = EMOJI.test(ch) || (EMOJI_JOINER.test(ch) && out[out.length - 1]?.emoji === true);
+    const last = out[out.length - 1];
+    if (last && last.emoji === isEmoji) last.text += ch;
+    else out.push({ text: ch, emoji: isEmoji });
+  }
+  return out;
+}
 
 /**
  * Turn a comment's fragments into render tokens: platform emotes, third-party emotes
- * (FFZ/BTTV/7TV, including zero-width stacking), links and plain text. Emoji stay as text;
- * native platforms draw them, the website swaps them for Twemoji.
+ * (FFZ/BTTV/7TV, including zero-width stacking), emoji runs, links and plain text.
+ * `space` on a token means a space follows it (text glued to an emoji, like "hi😂", has none).
  */
 export function tokenizeMessage(fragments: Comment['message'], lookup: EmoteLookup, platform: string): ChatToken[] {
   const tokens: ChatToken[] = [];
   if (!fragments) return tokens;
   const platformProvider = (platform.charAt(0).toUpperCase() + platform.slice(1)) as EmoteProvider;
-  let lastEmote: Extract<ChatToken, { type: 'emote' }> | null = null;
+  // Held in an object so TypeScript tracks updates made inside push().
+  const st: { lastEmote: Extract<ChatToken, { type: 'emote' | 'emoji' }> | null } = { lastEmote: null };
 
-  const pushText = (text: string) => {
+  const push = (t: ChatToken) => {
+    tokens.push(t);
+    st.lastEmote = t.type === 'emote' || t.type === 'emoji' ? t : null;
+  };
+  const endWord = () => {
     const last = tokens[tokens.length - 1];
-    if (last?.type === 'text') last.text += ` ${text}`;
-    else tokens.push({ type: 'text', text });
-    lastEmote = null;
+    if (last) last.space = true;
   };
 
   for (const fragment of fragments) {
     if (fragment.emote || fragment.emoticon) {
       const id = fragment.emote ? fragment.emote.emoteID : fragment.emoticon!.emoticon_id;
-      lastEmote = { type: 'emote', emote: { id, code: fragment.text, provider: platformProvider }, overlays: [] };
-      tokens.push(lastEmote);
+      push({ type: 'emote', emote: { id, code: fragment.text, provider: platformProvider }, overlays: [] });
+      endWord();
       continue;
     }
     for (const word of fragment.text.split(' ')) {
       if (!word) continue;
       const emote = lookup.get(word);
-      if (emote) {
-        if (isZeroWidth(emote) && lastEmote) {
-          lastEmote.overlays.push(emote);
-        } else {
-          lastEmote = { type: 'emote', emote, overlays: [] };
-          tokens.push(lastEmote);
-        }
-      } else if (URL_REGEX.test(word)) {
-        tokens.push({ type: 'link', text: word, url: word.startsWith('http') ? word : `https://${word}` });
-        lastEmote = null;
-      } else {
-        pushText(word);
+      if (emote && isZeroWidth(emote) && st.lastEmote) {
+        st.lastEmote.overlays.push(emote);
+        continue;
       }
+      if (emote) {
+        push({ type: 'emote', emote, overlays: [] });
+      } else if (URL_REGEX.test(word)) {
+        push({ type: 'link', text: word, url: word.startsWith('http') ? word : `https://${word}` });
+      } else {
+        for (const part of splitEmoji(word)) {
+          const last = tokens[tokens.length - 1];
+          if (part.emoji) push({ type: 'emoji', text: part.text, overlays: [] });
+          else if (last?.type === 'text' && last.space) {
+            // Merge consecutive plain words into one token.
+            last.text += ` ${part.text}`;
+            last.space = false;
+            st.lastEmote = null;
+          } else push({ type: 'text', text: part.text });
+        }
+      }
+      endWord();
     }
   }
   return tokens;
@@ -125,6 +171,10 @@ export function tokenizeMessage(fragments: Comment['message'], lookup: EmoteLook
 export interface ResolvedBadge {
   key: string;
   url?: string;
+  /** Browser srcset when several sizes exist (Twitch). */
+  srcSet?: string;
+  /** Larger image for tooltips. */
+  largeUrl?: string;
   title: string;
   /** Kick gifted-subs badge has no image URL; render an icon. */
   kind?: 'kick-gifter';
@@ -176,7 +226,13 @@ export function resolveBadges(userBadges: UserBadge[] | undefined, badges: ChatB
         : version !== '1'
           ? `${id} ${version}`
           : id;
-    out.push({ key: `${id}-${version}`, url: v.image_url_2x || v.image_url_1x, title });
+    out.push({
+      key: `${id}-${version}`,
+      url: v.image_url_1x,
+      srcSet: `${v.image_url_1x} 1x, ${v.image_url_2x} 2x, ${v.image_url_4x} 4x`,
+      largeUrl: v.image_url_4x || v.image_url_2x,
+      title,
+    });
   }
   return out;
 }

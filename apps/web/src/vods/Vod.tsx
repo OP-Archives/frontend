@@ -1,3 +1,4 @@
+import { useVod } from '@op/core/react';
 import { useMemo, useEffect } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
 import CustomVod from '@/components/player/CustomVod';
@@ -6,7 +7,6 @@ import YoutubeVod from '@/components/player/YoutubeVod';
 import { Loading } from '@/components/ui/Loading';
 import { NotFound } from '@/components/ui/NotFound';
 import { useTenantContext } from '@/contexts/TenantContext';
-import { useVod } from '@/hooks/useVods';
 
 export function Vod() {
   const params = useParams<{ tenant: string; vodId: string }>();

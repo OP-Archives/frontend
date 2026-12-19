@@ -1,7 +1,6 @@
 import type { Tenant } from '@op/core';
-import { useQuery } from '@tanstack/react-query';
+import { useTenants } from '@op/core/react';
 import { FlatList, Image, StyleSheet, Text, useWindowDimensions } from 'react-native';
-import { archiveClient } from '../api';
 import { Focusable } from '../components/Focusable';
 import { Centered, Screen } from '../components/Screen';
 import { useNav } from '../navigation';
@@ -12,11 +11,8 @@ export function TenantsScreen() {
   const { width } = useWindowDimensions();
   const columns = Math.max(2, Math.floor(width / scale(180)));
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['tenants'],
-    queryFn: () => archiveClient.tenants.list({ limit: '100' }).then((r) => r.data),
-    staleTime: 10 * 60 * 1000,
-  });
+  const { data: res, isLoading, error } = useTenants({ limit: '100' });
+  const data = res?.data ?? [];
 
   return (
     <Screen

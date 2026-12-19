@@ -1,6 +1,7 @@
-import type { VodDetail, PlayerState } from '@op/core';
-import { unwrap, convertTimestamp } from '@op/core';
-import { useEffect, useRef, useState } from 'react';
+import type { PlayerState } from '@op/core';
+import { ResumeTracker, convertTimestamp } from '@op/core';
+import { useVod } from '@op/core/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useLocation, useParams } from 'react-router-dom';
 import BaseVod from './BaseVod';
@@ -10,7 +11,6 @@ import { usePlayerLayout } from '@/components/player/usePlayerLayout';
 import Loading from '@/components/ui/Loading';
 import VideoObjectJsonLd from '@/components/ui/VideoObjectJsonLd';
 import { useTenantContext } from '@/contexts/TenantContext';
-import { archiveClient } from '@/utils/archive-client';
 import { getResumePosition, saveResumePosition, clearResumePosition } from '@/utils/positionStorage';
 
 export interface CustomVodProps {
@@ -28,7 +28,7 @@ export default function CustomVod(props: CustomVodProps) {
   const tenant = params.tenant ?? '';
   const channel = tenant;
   const { tenant: tenantData } = useTenantContext();
-  const [vod, setVod] = useState<VodDetail | undefined>(undefined);
+  const { data: vod } = useVod(channel, vodId);
   const [timestamp, setTimestamp] = useState<number | undefined>(undefined);
   const [delay, setDelay] = useState(0);
   const [userChatDelay, setUserChatDelay] = useState(0);
@@ -36,29 +36,6 @@ export default function CustomVod(props: CustomVodProps) {
   const playerRef = useRef<HTMLVideoElement | null>(null);
 
   const { isPortrait, chatOnLeft, setChatOnLeft } = usePlayerLayout(vodId);
-
-  useEffect(() => {
-    const abortController = new AbortController();
-
-    const fetchVod = async () => {
-      try {
-        const data = await unwrap(
-          archiveClient.vods.get(channel, vodId!, {
-            signal: abortController.signal,
-          })
-        );
-        setVod(data);
-      } catch (e) {
-        if ((e as Error).name !== 'AbortError') {
-          console.error(e);
-        }
-      }
-    };
-    fetchVod();
-    return () => {
-      abortController.abort();
-    };
-  }, [vodId, channel]);
 
   useEffect(() => {
     console.info(`Chat Delay: ${userChatDelay + delay} seconds`);
@@ -82,48 +59,25 @@ export default function CustomVod(props: CustomVodProps) {
     }
   }, [vodId, location.search]);
 
-  const lastSaveRef = useRef<number>(0);
+  const tracker = useMemo(
+    () =>
+      new ResumeTracker({
+        save: (seconds) => saveResumePosition(vodId, seconds, 'vod_', tenant),
+        clear: () => clearResumePosition(vodId, 'vod_', tenant),
+      }),
+    [vodId, tenant]
+  );
 
   useEffect(() => {
-    if (playerState === -1 || !vodId || !playerRef.current) return;
-
-    switch (playerState) {
-      case 0:
-        clearResumePosition(vodId, 'vod_', tenant);
-        break;
-      case 2:
-        const pauseTime = playerRef.current.currentTime;
-        if (pauseTime !== null && pauseTime > 0) saveResumePosition(vodId, pauseTime, 'vod_', tenant);
-        break;
-      default:
-        break;
-    }
-    return;
-  }, [playerState, vodId, playerRef]);
-
-  useEffect(() => {
-    if (playerState !== 1 || !vodId || !playerRef.current) return;
-
-    const interval = setInterval(() => {
-      const now = Date.now();
-      if (now - lastSaveRef.current > 10000) {
-        const t = playerRef.current!.currentTime;
-        if (t > 0) {
-          saveResumePosition(vodId, t, 'vod_', tenant);
-          lastSaveRef.current = now;
-        }
-      }
-    }, 1000);
-
-    // Save immediately on play
-    const t = playerRef.current.currentTime;
-    if (t > 0) {
-      saveResumePosition(vodId, t, 'vod_', tenant);
-      lastSaveRef.current = Date.now();
-    }
-
+    const video = playerRef.current;
+    if (playerState === -1 || !vodId || !video) return;
+    if (playerState === 0) return tracker.ended(true);
+    if (playerState === 2) return tracker.paused(video.currentTime);
+    if (playerState !== 1) return;
+    tracker.started(video.currentTime);
+    const interval = setInterval(() => tracker.playing(video.currentTime), 1000);
     return () => clearInterval(interval);
-  }, [playerState, vodId, playerRef]);
+  }, [playerState, vodId, tracker]);
 
   if (vod === undefined) return <Loading logo={logo} />;
 

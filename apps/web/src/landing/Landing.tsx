@@ -1,10 +1,10 @@
+import { useRecentVods } from '@op/core/react';
 import { ArrowRight, Video, MessageSquare, LayoutTemplate, Bookmark, Library, Search } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TwitchIcon, KickIcon, DiscordIcon } from '@/assets/icons';
 import { Background } from '@/components/Background';
 import { RecentVodsCarousel } from '@/components/RecentVodsCarousel';
 import { PricingTiers } from '@/components/ui/PricingTiers';
-import { useRecentVods } from '@/hooks/useRecentVods';
 
 const FEATURED_TENANTS = [
   {

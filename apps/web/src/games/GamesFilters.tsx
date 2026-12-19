@@ -1,7 +1,7 @@
+import type { GamesQueryParams } from '@op/core';
 import { useEffect, useMemo, useState } from 'react';
 import FilterBar from '@/components/ui/FilterBar';
 import { useDebouncedSetter } from '@/hooks/debounceHelper';
-import type { GamesQueryParams } from '@/hooks/useGames';
 import { useListFilters } from '@/hooks/useListFilters';
 import { useTypedParams } from '@/hooks/useTypedParams';
 

@@ -1,22 +1,22 @@
 import {
+  ResumeTracker,
   buildChatFilter,
   cdnHlsUrl,
   isCdnAvailable,
   locateInParts,
   normalizeCdnBase,
   partTimeToVodTime,
-  unwrap,
   youtubeChatDelay,
   youtubeParts,
 } from '@op/core';
 import type { Tenant, VODUpload, VodDetail } from '@op/core';
+import { useChatReplay, useTenant, useVod } from '@op/core/react';
 import { useQuery } from '@tanstack/react-query';
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import { Linking, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { archiveClient } from '../api';
 import { useChatSettings } from '../chatSettings';
 import { ChatPanel } from '../components/chat/ChatPanel';
 import { Focusable } from '../components/Focusable';
@@ -26,7 +26,6 @@ import { Centered, Screen } from '../components/Screen';
 import { useNav } from '../navigation';
 import { clearResumePosition, getResumePosition, saveResumePosition } from '../storage';
 import { colors, isTV, scale } from '../theme';
-import { useChatReplay } from '../useChatReplay';
 
 /** What the chat engine reads from whichever player is active. */
 interface PlaybackClock {
@@ -43,7 +42,6 @@ interface PlaybackEvents {
 type Source = 'cdn' | 'youtube';
 
 const IS_APPLE_TV = Platform.OS === 'ios' && Platform.isTV;
-const SAVE_EVERY_S = 10;
 
 interface Props {
   tenant: string;
@@ -52,15 +50,8 @@ interface Props {
 }
 
 export function PlayerScreen({ tenant, vodId, title }: Props) {
-  const tenantQuery = useQuery({
-    queryKey: ['tenant', tenant],
-    queryFn: () => unwrap(archiveClient.tenants.get(tenant)),
-    staleTime: 10 * 60 * 1000,
-  });
-  const vodQuery = useQuery({
-    queryKey: ['vods', tenant, vodId],
-    queryFn: ({ signal }) => unwrap(archiveClient.vods.get(tenant, vodId, { signal })),
-  });
+  const tenantQuery = useTenant(tenant);
+  const vodQuery = useVod(tenant, vodId);
   const resumeQuery = useQuery({
     queryKey: ['resume', tenant, vodId],
     queryFn: () => getResumePosition(tenant, vodId),
@@ -216,7 +207,14 @@ function HlsPlayback({
   clock,
   onPlayingChange,
 }: { url: string; tenant: string; vod: VodDetail; resumeAt: number } & PlaybackEvents) {
-  const lastSaved = useRef(resumeAt);
+  const tracker = useMemo(
+    () =>
+      new ResumeTracker({
+        save: (s) => void saveResumePosition(tenant, String(vod.id), Math.floor(s)).catch(() => {}),
+        clear: () => void clearResumePosition(tenant, String(vod.id)).catch(() => {}),
+      }),
+    [tenant, vod.id]
+  );
   const player = useVideoPlayer({ uri: url, contentType: 'hls' }, (p) => {
     p.timeUpdateEventInterval = 1;
     if (resumeAt > 0) p.currentTime = resumeAt;
@@ -242,27 +240,24 @@ function HlsPlayback({
 
   useEventListener(player, 'playingChange', ({ isPlaying }) => {
     onPlayingChange(isPlaying);
-    if (!isPlaying) saveResumePosition(tenant, String(vod.id), Math.floor(player.currentTime)).catch(() => {});
+    if (isPlaying) tracker.started(player.currentTime);
+    else tracker.paused(player.currentTime);
   });
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
-    if (Math.abs(currentTime - lastSaved.current) < SAVE_EVERY_S) return;
-    lastSaved.current = currentTime;
-    saveResumePosition(tenant, String(vod.id), Math.floor(currentTime)).catch(() => {});
+    if (player.playing) tracker.playing(currentTime);
   });
-  useEventListener(player, 'playToEnd', () => {
-    clearResumePosition(tenant, String(vod.id)).catch(() => {});
-  });
+  useEventListener(player, 'playToEnd', () => tracker.ended(true));
 
+  // Save the exact spot when leaving the screen.
   useEffect(
     () => () => {
       try {
-        const t = player.currentTime;
-        if (t > 0) saveResumePosition(tenant, String(vod.id), Math.floor(t)).catch(() => {});
+        tracker.paused(player.currentTime);
       } catch {
         // already released
       }
     },
-    [player, tenant, vod.id]
+    [player, tracker]
   );
 
   return <VideoView player={player} style={styles.fill} nativeControls allowsPictureInPicture contentFit="contain" />;
@@ -282,7 +277,6 @@ function YoutubePlayback({
   const [playing, setPlaying] = useState(false);
   const partRef = useRef(start.index);
   const local = useRef({ t: start.offset, state: -1 as YtState });
-  const lastSaved = useRef(resumeAt);
   const ytRef = useRef<YoutubePlayerHandle>(null);
   const delay = useMemo(() => youtubeChatDelay(vod, parts), [vod, parts]);
 
@@ -293,11 +287,14 @@ function YoutubePlayback({
     isPlaying: () => local.current.state === 1,
   };
 
-  const save = () => {
-    const t = vodTime();
-    if (t > 0) saveResumePosition(tenant, String(vod.id), Math.floor(t)).catch(() => {});
-    lastSaved.current = t;
-  };
+  const tracker = useMemo(
+    () =>
+      new ResumeTracker({
+        save: (s) => void saveResumePosition(tenant, String(vod.id), Math.floor(s)).catch(() => {}),
+        clear: () => void clearResumePosition(tenant, String(vod.id)).catch(() => {}),
+      }),
+    [tenant, vod.id]
+  );
 
   const goToPart = (index: number, offset = 0) => {
     if (index < 0 || index >= parts.length) return;
@@ -311,22 +308,24 @@ function YoutubePlayback({
     local.current = { t, state };
     setPlaying(state === 1);
     onPlayingChange(state === 1);
-    if (state === 2) save();
+    if (state === 1) tracker.started(vodTime());
+    if (state === 2) tracker.paused(vodTime());
     if (state === 0) {
-      if (partRef.current + 1 < parts.length) goToPart(partRef.current + 1);
-      else clearResumePosition(tenant, String(vod.id)).catch(() => {});
+      const last = partRef.current + 1 >= parts.length;
+      tracker.ended(last);
+      if (!last) goToPart(partRef.current + 1);
     }
   };
 
   const onTime = (t: number, state: YtState) => {
     local.current = { t, state };
-    if (state === 1 && Math.abs(vodTime() - lastSaved.current) >= SAVE_EVERY_S) save();
+    if (state === 1) tracker.playing(vodTime());
   };
 
   // Save the exact spot when leaving the screen.
-  const saveRef = useRef(save);
-  saveRef.current = save;
-  useEffect(() => () => saveRef.current(), []);
+  const leaveRef = useRef(() => tracker.paused(vodTime()));
+  leaveRef.current = () => tracker.paused(vodTime());
+  useEffect(() => () => leaveRef.current(), []);
 
   return (
     <View style={styles.fill}>

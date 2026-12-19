@@ -1,10 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { usePrefetch, useVods } from '@op/core/react';
 import { useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useVodsFilters, VodsFiltersBar } from './VodsFilters';
 import { VodsGrid } from './VodsGrid';
 import { PaginationControls } from '@/components/ui/PaginationControls';
-import { useVods, prefetchNextPageVods } from '@/hooks/useVods';
 
 export function Vods() {
   const {
@@ -23,7 +22,7 @@ export function Vods() {
     debouncedSetTitle,
     debouncedSetGame,
   } = useVodsFilters();
-  const queryClient = useQueryClient();
+  const prefetch = usePrefetch();
 
   const { data, isLoading } = useVods(tenant, queryKeyParams);
   const vods = data?.data ?? null;
@@ -32,9 +31,9 @@ export function Vods() {
 
   useEffect(() => {
     if (totalPages !== null && state.page < totalPages) {
-      prefetchNextPageVods(queryClient, { ...queryKeyParams, slug: tenant });
+      prefetch.vods(tenant, { ...queryKeyParams, page: state.page + 1 });
     }
-  }, [state.page, totalPages, queryKeyParams, queryClient]);
+  }, [state.page, totalPages, queryKeyParams, prefetch, tenant]);
 
   return (
     <div className="w-full">
@@ -81,9 +80,7 @@ export function Vods() {
             ...(state.filter === 'Title' && state.filterTitle ? { title: state.filterTitle } : {}),
             ...(state.filter === 'Game' && state.filterGame ? { chapter: state.filterGame } : {}),
           }}
-          onHoverPage={(targetPage) =>
-            prefetchNextPageVods(queryClient, { ...queryKeyParams, slug: tenant, page: targetPage })
-          }
+          onHoverPage={(targetPage) => prefetch.vods(tenant, { ...queryKeyParams, page: targetPage })}
         />
       </div>
     </div>

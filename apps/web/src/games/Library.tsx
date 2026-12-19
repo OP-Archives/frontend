@@ -1,33 +1,25 @@
 import type { LibraryGameItem, LibraryChapterItem } from '@op/core';
-import { useQueryClient, useQuery } from '@tanstack/react-query';
+import { useChapters, useGamesLibrary, usePrefetch, useTenant } from '@op/core/react';
 import { X } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useSearchParams, useParams } from 'react-router-dom';
 import { PaginationControls } from '@/components/ui/PaginationControls';
 import { useDebouncedSetter } from '@/hooks/debounceHelper';
-import { useChapters, prefetchNextPageChapters } from '@/hooks/useChapters';
-import { useGamesLibrary, prefetchNextPageGamesLibrary } from '@/hooks/useGames';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Card } from '@/tenants/Card';
-import { archiveClient } from '@/utils/archive-client';
 
 const SORTS = ['Recently Played', 'Most Played', 'Game Name'];
 
 export function Library() {
   const { tenant } = useParams<{ tenant: string }>();
-  const queryClient = useQueryClient();
+  const prefetch = usePrefetch();
   const [searchParams, setSearchParams] = useSearchParams();
   const isMobile = useMediaQuery('(max-width: 900px)');
 
-  const { data: tenantData } = useQuery({
-    queryKey: ['tenant', tenant],
-    queryFn: () => archiveClient.tenants.get(tenant!),
-    enabled: !!tenant,
-    staleTime: 5 * 60 * 1000,
-  });
+  const { data: tenantData } = useTenant(tenant ?? '');
 
-  const isGames = tenantData?.data?.games !== false;
+  const isGames = tenantData?.games !== false;
   const isChaptersMode = !isGames;
 
   const searchTerm = searchParams.get('search') || '';
@@ -95,12 +87,12 @@ export function Library() {
   useEffect(() => {
     if (totalPages !== null && page < totalPages) {
       if (isChaptersMode) {
-        prefetchNextPageChapters(queryClient, { ...chaptersQueryKeyParams, slug: tenant! });
+        prefetch.chapters(tenant!, { ...chaptersQueryKeyParams, page: page + 1 });
       } else {
-        prefetchNextPageGamesLibrary(queryClient, { ...gamesQueryKeyParams, slug: tenant! });
+        prefetch.gamesLibrary(tenant!, { ...gamesQueryKeyParams, page: page + 1 });
       }
     }
-  }, [page, totalPages, chaptersQueryKeyParams, gamesQueryKeyParams, queryClient, isChaptersMode]);
+  }, [page, totalPages, chaptersQueryKeyParams, gamesQueryKeyParams, prefetch, isChaptersMode, tenant]);
 
   const changeSort = (e: React.ChangeEvent<HTMLSelectElement>) => {
     updateUrlParams({ sort: e.target.value, page: '1' });
@@ -117,10 +109,10 @@ export function Library() {
   return (
     <div className="w-full py-1">
       <Helmet>
-        <title>{`${tenantData?.data?.display_name || tenant} Library - op archive`}</title>
+        <title>{`${tenantData?.display_name || tenant} Library - op archive`}</title>
         <meta
           name="description"
-          content={`Browse played games for ${tenantData?.data?.display_name || tenant} on op archive.`}
+          content={`Browse played games for ${tenantData?.display_name || tenant} on op archive.`}
         />
       </Helmet>
 
@@ -231,16 +223,8 @@ export function Library() {
           }}
           onHoverPage={(targetPage) =>
             isChaptersMode
-              ? prefetchNextPageChapters(queryClient, {
-                  ...chaptersQueryKeyParams,
-                  slug: tenant!,
-                  page: targetPage,
-                })
-              : prefetchNextPageGamesLibrary(queryClient, {
-                  ...gamesQueryKeyParams,
-                  slug: tenant!,
-                  page: targetPage,
-                })
+              ? prefetch.chapters(tenant!, { ...chaptersQueryKeyParams, page: targetPage })
+              : prefetch.gamesLibrary(tenant!, { ...gamesQueryKeyParams, page: targetPage })
           }
         />
       </div>

@@ -1,8 +1,8 @@
+import { useTenants } from '@op/core/react';
 import { Search, ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDebounce } from '@/hooks/debounceHelper';
-import { useTenants } from '@/hooks/useTenants';
 import { Drawer } from '@/navbar/drawer';
 
 export function Navbar() {

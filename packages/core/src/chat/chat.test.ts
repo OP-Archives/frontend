@@ -151,7 +151,7 @@ describe('tokenizeMessage', () => {
   it('finds third-party emotes, links and text', () => {
     const tokens = tokenizeMessage([{ text: 'hello catJAM world twitch.tv/op monkaS' }], lookup, 'twitch');
     expect(tokens.map((t) => t.type)).toEqual(['text', 'emote', 'text', 'link', 'emote']);
-    expect(tokens[0]).toEqual({ type: 'text', text: 'hello' });
+    expect(tokens[0]).toEqual({ type: 'text', text: 'hello', space: true });
     expect(tokens[3]).toMatchObject({ url: 'https://twitch.tv/op' });
   });
 
@@ -174,6 +174,22 @@ describe('tokenizeMessage', () => {
   it('treats 7TV emotes without the zero-width flag as normal', () => {
     const tokens = tokenizeMessage([{ text: 'catJAM PepeLaugh' }], lookup, 'twitch');
     expect(tokens.filter((t) => t.type === 'emote')).toHaveLength(2);
+  });
+
+  it('merges plain words and keeps emoji runs, including ZWJ sequences, intact', () => {
+    const tokens = tokenizeMessage([{ text: 'so funny 😂😂 hi👨‍👩‍👧 🇺🇸' }], lookup, 'twitch');
+    expect(tokens).toEqual([
+      { type: 'text', text: 'so funny', space: true },
+      { type: 'emoji', text: '😂😂', overlays: [], space: true },
+      { type: 'text', text: 'hi' },
+      { type: 'emoji', text: '👨‍👩‍👧', overlays: [], space: true },
+      { type: 'emoji', text: '🇺🇸', overlays: [], space: true },
+    ]);
+  });
+
+  it('stacks zero-width emotes on emoji too', () => {
+    const tokens = tokenizeMessage([{ text: '😂 RainTime' }], lookup, 'twitch');
+    expect(tokens).toMatchObject([{ type: 'emoji', overlays: [{ id: 'z1' }] }]);
   });
 
   it('uses platform emote fragments', () => {

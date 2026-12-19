@@ -1,10 +1,3 @@
-export {
-  SCROLL_TOLERANCE,
-  MAX_CHAT_MESSAGES,
-  CHAT_LOOP_INTERVAL_MS,
-  CHAT_STATE_CHANGE_DELAY_MS,
-} from './constants/chat';
-export { API_TIMEOUT_MS } from './constants/api';
 export { DEFAULT_CHAT_WIDTH_MOBILE, DEFAULT_CHAT_WIDTH_TABLET, DEFAULT_CHAT_WIDTH_DESKTOP } from './constants/ui';
 export {
   BREAKPOINT_SMALL,

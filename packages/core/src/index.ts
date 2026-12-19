@@ -4,3 +4,6 @@ export * from './helpers';
 export * from './archive-client';
 export * from './sync';
 export * from './chat';
+export * from './positions';
+export * from './resume';
+export * from './queries';

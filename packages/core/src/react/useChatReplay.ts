@@ -1,14 +1,16 @@
-import { ChatReplayEngine, buildEmoteLookup, loadChatBadges, loadChatEmotes } from '@op/core';
-import type { ChatBadges, Comment, EmoteLookup } from '@op/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { archiveClient } from './api';
+import { buildEmoteLookup, loadChatBadges, loadChatEmotes } from '../chat/emotes';
+import type { ChatBadges, EmoteLookup } from '../chat/emotes';
+import { ChatReplayEngine } from '../chat/engine';
+import type { Comment } from '../types';
+import { useArchive } from './context';
 
-interface Options {
+export interface UseChatReplayOptions {
   tenant: string;
   vodId: string;
   platform: string;
   twitchId?: number;
-  /** Whole-VOD seconds including chat delay. */
+  /** Whole-VOD seconds including chat delay. Read every tick. */
   getTime: () => number;
   isPlaying: () => boolean;
   filter?: (text: string) => boolean;
@@ -17,39 +19,55 @@ interface Options {
 export interface ChatReplay {
   messages: Comment[];
   loading: boolean;
+  /** Comments in the currently loaded page (0 = nothing for this point in the VOD). */
+  pageSize: number;
   lookup: EmoteLookup;
   badges?: ChatBadges;
-  /** Tell the engine playback started/resumed (also after seeks). */
+  /** Playback started/resumed (also after seeks). */
   play: () => void;
   pause: () => void;
+  /** The viewer scrolled away from the newest message (keeps more history). */
   setPinned: (pinned: boolean) => void;
 }
 
-/** React wrapper around the shared ChatReplayEngine plus emote/badge loading. */
-export function useChatReplay({ tenant, vodId, platform, twitchId, getTime, isPlaying, filter }: Options): ChatReplay {
+/** Chat replay for any player: shared engine plus emote and badge loading. */
+export function useChatReplay({
+  tenant,
+  vodId,
+  platform,
+  twitchId,
+  getTime,
+  isPlaying,
+  filter,
+}: UseChatReplayOptions): ChatReplay {
+  const { client } = useArchive();
   const [messages, setMessages] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pageSize, setPageSize] = useState(0);
   const [lookup, setLookup] = useState<EmoteLookup>(() => new Map());
   const [badges, setBadges] = useState<ChatBadges>();
 
   // Latest callbacks without recreating the engine.
   const getTimeRef = useRef(getTime);
   const isPlayingRef = useRef(isPlaying);
-  getTimeRef.current = getTime;
-  isPlayingRef.current = isPlaying;
+  useEffect(() => {
+    getTimeRef.current = getTime;
+    isPlayingRef.current = isPlaying;
+  });
 
   const engine = useMemo(
     () =>
       new ChatReplayEngine({
-        client: archiveClient,
+        client,
         tenant,
         vodId,
         getTime: () => getTimeRef.current(),
         isPlaying: () => isPlayingRef.current(),
         onMessages: (m) => setMessages(m.slice()),
         onLoadingChange: setLoading,
+        onPage: setPageSize,
       }),
-    [tenant, vodId]
+    [client, tenant, vodId]
   );
 
   useEffect(() => () => engine.destroy(), [engine]);
@@ -57,23 +75,26 @@ export function useChatReplay({ tenant, vodId, platform, twitchId, getTime, isPl
 
   useEffect(() => {
     const controller = new AbortController();
-    loadChatEmotes({ client: archiveClient, tenant, vodId, twitchId, signal: controller.signal })
+    loadChatEmotes({ client, tenant, vodId, twitchId, signal: controller.signal })
       .then((e) => setLookup(buildEmoteLookup(e)))
       .catch(() => {});
-    loadChatBadges(archiveClient, tenant, platform).then(setBadges);
+    loadChatBadges(client, tenant, platform).then((b) => {
+      if (!controller.signal.aborted) setBadges(b);
+    });
     return () => controller.abort();
-  }, [tenant, vodId, twitchId, platform]);
+  }, [client, tenant, vodId, twitchId, platform]);
 
   return useMemo(
     () => ({
       messages,
       loading,
+      pageSize,
       lookup,
       badges,
       play: () => engine.play(),
       pause: () => engine.pause(),
       setPinned: (p: boolean) => engine.setPinned(p),
     }),
-    [messages, loading, lookup, badges, engine]
+    [messages, loading, pageSize, lookup, badges, engine]
   );
 }

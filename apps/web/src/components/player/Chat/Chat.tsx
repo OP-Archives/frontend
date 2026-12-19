@@ -1,32 +1,15 @@
-import type {
-  Comment,
-  EmotesResponse,
-  FfzEmote,
-  BttvEmote,
-  SevenTVEmote,
-  PartInfo,
-  PlayerState,
-  VODUpload,
-  GameEntry,
-  Badge,
-} from '@op/core';
-import { toHHMMSS } from '@op/core';
+import type { Comment, PartInfo, PlayerState, VODUpload, GameEntry } from '@op/core';
+import { adjustUsernameColor, partTimeToVodTime, toHHMMSS } from '@op/core';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useState, useRef, useCallback, useMemo, memo } from 'react';
+import { useState, useCallback, useMemo, memo } from 'react';
 import { useParams } from 'react-router-dom';
 import ChatHeader from './ChatHeader';
 import ChatMessages from './ChatMessages';
 import ChatSettingsModal from './ChatSettingsModal';
 import { useEmoteRendering } from './useEmoteRendering';
-import { adjustUsernameColor } from './UsernameColor';
 import { useChatEngine } from '@/hooks/useChatEngine';
 import { useChatSettings } from '@/hooks/useChatSettings';
-import { archiveClient } from '@/utils/archive-client';
 import { hasGetCurrentTime, isNativeVideo } from '@/utils/typeGuards';
-
-const BASE_BTTV_EMOTE_API = 'https://api.betterttv.net/3';
-const BASE_7TV_EMOTE_API = 'https://7tv.io/v3';
-const BASE_FFZ_EMOTE_API = 'https://api.frankerfacez.com/v1';
 
 interface MemoizedCommentProps {
   comment: Comment;
@@ -113,28 +96,14 @@ export default function Chat(props: ChatProps) {
   } = props;
 
   const [showChat, setShowChat] = useState(true);
-  const [emotes, setEmotes] = useState<Omit<EmotesResponse, 'vodId'>>({
-    ffz_emotes: [],
-    bttv_emotes: [],
-    seventv_emotes: [],
-  });
   const [showModal, setShowModal] = useState(false);
-  const badgesRef = useRef<
-    | {
-        platform: 'twitch' | 'kick';
-        channel: Badge[];
-        global: Badge[];
-        kickBadges: Record<string, string>;
-      }
-    | undefined
-  >(undefined);
 
   const {
     showTimestamp,
     chatWidth,
     fontFamily,
     messageFontSize,
-    filterRegex,
+    chatFilter,
     userChatDelay: settingsDelay,
     setShowTimestamp,
     setChatWidth,
@@ -149,14 +118,11 @@ export default function Chat(props: ChatProps) {
     if (!current) return 0;
     let time = 0;
     if (youtube && isYoutubeVod) {
-      for (let i = 0; i < youtube.length; i++) {
-        const video = youtube[i];
-        if (i + 1 >= (part?.part ?? 1)) break;
-        time += video.duration ?? 0;
-      }
-      if (hasGetCurrentTime(current)) {
-        time += current.getCurrentTime();
-      }
+      const index = Math.max(
+        0,
+        youtube.findIndex((v) => v.part === (part?.part ?? 1))
+      );
+      time = partTimeToVodTime(youtube, index, hasGetCurrentTime(current) ? current.getCurrentTime() : 0);
     } else if (games) {
       time += parseFloat(games![(part?.part ?? 1) - 1].start);
       if (hasGetCurrentTime(current)) {
@@ -189,32 +155,29 @@ export default function Chat(props: ChatProps) {
     return false;
   }, [isYoutubeVod, games, playerRef]);
 
-  const shouldFilterMessage = useCallback(
-    (message: string): boolean => {
-      const regex = filterRegex;
-      if (!regex) return false;
-      regex.lastIndex = 0;
-      return regex.test(message);
-    },
-    [filterRegex]
-  );
-
-  const { messages, scrolling, isLoading, commentsCount, chatRef, bottomAnchorRef, handleScroll, scrollToBottom } =
-    useChatEngine({
-      channel: channel!,
-      vodId,
-      playerRef,
-      getCurrentTime,
-      isPlaying,
-      shouldFilterMessage,
-      playerState,
-    });
-
-  const { transformMessage, transformBadges } = useEmoteRendering({
-    emotes,
-    badgesRef,
+  const {
+    messages,
+    scrolling,
+    isLoading,
+    commentsCount,
+    lookup,
+    badges,
+    chatRef,
+    bottomAnchorRef,
+    handleScroll,
+    scrollToBottom,
+  } = useChatEngine({
+    channel: channel!,
+    vodId,
     platform,
+    twitchId,
+    getCurrentTime,
+    isPlaying,
+    filter: chatFilter,
+    playerState,
   });
+
+  const { transformMessage, transformBadges } = useEmoteRendering({ lookup, badges, platform });
 
   const commentElements = useMemo(() => {
     return messages.map((comment) => (
@@ -229,207 +192,6 @@ export default function Chat(props: ChatProps) {
       />
     ));
   }, [messages, showTimestamp, transformBadges, transformMessage, fontFamily, messageFontSize]);
-
-  useEffect(() => {
-    const abortController = new AbortController();
-
-    const loadBadges = () => {
-      const fetch = platform === 'kick' ? archiveClient.badges.kick(channel!) : archiveClient.badges.twitch(channel!);
-
-      fetch
-        .then((response) => {
-          if (!response.success) {
-            throw response;
-          }
-          return response.data;
-        })
-        .then((data) => {
-          if (platform === 'kick') {
-            const subscriber = (data as { subscriber: Record<string, string> }).subscriber || {};
-            const kickBadges: Record<string, string> = {};
-            for (const [month, url] of Object.entries(subscriber)) {
-              kickBadges[`subscriber_${month}`] = url;
-            }
-            badgesRef.current = { platform: 'kick', channel: [], global: [], kickBadges };
-          } else {
-            const twitchData = (data as { channel: Badge[]; global: Badge[] }) || { channel: [], global: [] };
-            badgesRef.current = {
-              platform: 'twitch',
-              channel: twitchData.channel,
-              global: twitchData.global,
-              kickBadges: {},
-            };
-          }
-        })
-        .catch((e) => {
-          if (e.name !== 'AbortError') {
-            console.error('Badge loading failed:', e);
-            badgesRef.current = { platform: platform as 'twitch' | 'kick', channel: [], global: [], kickBadges: {} };
-          }
-        });
-    };
-
-    const loadArchiveEmotes = async () => {
-      try {
-        const response = await archiveClient.vods.emotes(channel!, vodId);
-        if (!response.success) {
-          throw response;
-        }
-        const data = response.data;
-        const hasFfz = data.ffz_emotes?.length;
-        const hasBttv = data.bttv_emotes?.length;
-        const has7tv = data.seventv_emotes?.length;
-
-        if (hasFfz || hasBttv || has7tv) {
-          setEmotes((prev) => ({
-            ffz_emotes: hasFfz ? data.ffz_emotes : prev.ffz_emotes,
-            bttv_emotes: hasBttv ? data.bttv_emotes : prev.bttv_emotes,
-            seventv_emotes: has7tv ? data.seventv_emotes : prev.seventv_emotes,
-          }));
-        }
-
-        loadBTTVGlobalEmotes();
-        load7TVGlobalEmotes();
-
-        if (!hasFfz) loadFFZEmotes();
-        if (!hasBttv) {
-          loadBTTVChannelEmotes();
-        }
-        if (!has7tv) {
-          load7TVEmotes();
-        }
-      } catch (e) {
-        if ((e as Error).name !== 'AbortError') {
-          console.error(e);
-          fallbackLoadEmotes();
-        }
-      }
-    };
-
-    const fallbackLoadEmotes = async () => {
-      await Promise.all([
-        loadBTTVChannelEmotes(),
-        loadBTTVGlobalEmotes(),
-        load7TVEmotes(),
-        load7TVGlobalEmotes(),
-        loadFFZEmotes(),
-      ]);
-    };
-
-    const loadBTTVGlobalEmotes = async () => {
-      await fetch(`${BASE_BTTV_EMOTE_API}/cached/emotes/global`, {
-        method: 'GET',
-        signal: abortController.signal,
-      })
-        .then((response) => response.json())
-        .then((data) => {
-          if ((data as { status: number }).status >= 400) return;
-          setEmotes((emotes) => ({
-            ...emotes,
-            bttv_emotes: emotes.bttv_emotes.concat((data as BttvEmote[]) || []),
-          }));
-        })
-        .catch((e) => {
-          if (e.name !== 'AbortError') {
-            console.error(e);
-          }
-        });
-    };
-
-    const loadBTTVChannelEmotes = async () => {
-      if (!twitchId) return;
-      await fetch(`${BASE_BTTV_EMOTE_API}/cached/users/twitch/${twitchId}`, {
-        method: 'GET',
-        signal: abortController.signal,
-      })
-        .then((response) => response.json())
-        .then((data) => {
-          if ((data as { status: number }).status >= 400) return;
-          const d = data as { sharedEmotes?: BttvEmote[]; channelEmotes?: BttvEmote[] };
-          setEmotes((emotes) => ({
-            ...emotes,
-            bttv_emotes: emotes.bttv_emotes.concat((d.sharedEmotes || []).concat(d.channelEmotes || [])),
-          }));
-        })
-        .catch((e) => {
-          if (e.name !== 'AbortError') {
-            console.error(e);
-          }
-        });
-    };
-
-    const loadFFZEmotes = async () => {
-      if (!twitchId) return;
-      await fetch(`${BASE_FFZ_EMOTE_API}/room/id/${twitchId}`, {
-        method: 'GET',
-        signal: abortController.signal,
-      })
-        .then((response) => response.json())
-        .then((data) => {
-          if ((data as { status: number }).status >= 400) return;
-          const d = data as {
-            sets?: Record<string, { emoticons: FfzEmote[] }>;
-            room?: { set?: number };
-          };
-          const emoticons = d.sets?.[String(d.room?.set)]?.emoticons || [];
-          setEmotes((emotes) => ({ ...emotes, ffz_emotes: emoticons }));
-        })
-        .catch((e) => {
-          if (e.name !== 'AbortError') {
-            console.error(e);
-          }
-        });
-    };
-
-    const load7TVEmotes = async () => {
-      if (!twitchId) return;
-      await fetch(`${BASE_7TV_EMOTE_API}/users/twitch/${twitchId}`, {
-        method: 'GET',
-        signal: abortController.signal,
-      })
-        .then((response) => response.json())
-        .then((data) => {
-          if ((data as { status_code: number }).status_code >= 400) return;
-          const d = data as { emote_set?: { emotes: SevenTVEmote[] } };
-          setEmotes((emotes) => ({ ...emotes, seventv_emotes: d.emote_set?.emotes || [] }));
-        })
-        .catch((e) => {
-          if (e.name !== 'AbortError') {
-            console.error(e);
-          }
-        });
-    };
-
-    const load7TVGlobalEmotes = async () => {
-      await fetch(`${BASE_7TV_EMOTE_API}/emote-sets/global`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        signal: abortController.signal,
-      })
-        .then((response) => response.json())
-        .then((data) => {
-          const d = data as { emotes: SevenTVEmote[] };
-          setEmotes((emotes) => ({
-            ...emotes,
-            seventv_emotes: emotes.seventv_emotes.concat(d.emotes || []),
-          }));
-        })
-        .catch((e) => {
-          if (e.name !== 'AbortError') {
-            console.error(e);
-          }
-        });
-    };
-
-    loadArchiveEmotes();
-    loadBadges();
-
-    return () => {
-      abortController.abort();
-    };
-  }, [vodId, twitchId, platform, channel]);
 
   return (
     <div

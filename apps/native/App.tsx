@@ -1,5 +1,7 @@
+import { ArchiveProvider } from '@op/core/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
+import { archiveClient } from './src/api';
 import { NavigationProvider, useNav } from './src/navigation';
 import { PlayerScreen } from './src/screens/PlayerScreen';
 import { SyncScreen } from './src/screens/SyncScreen';
@@ -27,10 +29,12 @@ function CurrentScreen() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <NavigationProvider>
-        <StatusBar style="light" />
-        <CurrentScreen />
-      </NavigationProvider>
+      <ArchiveProvider client={archiveClient}>
+        <NavigationProvider>
+          <StatusBar style="light" />
+          <CurrentScreen />
+        </NavigationProvider>
+      </ArchiveProvider>
     </QueryClientProvider>
   );
 }

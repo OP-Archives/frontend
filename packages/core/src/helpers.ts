@@ -81,11 +81,11 @@ export function cdnHlsUrl(cdnBase: string, platformVodId: string): string {
   return `${cdnBase}/videos/${platformVodId}/hls/${platformVodId}.m3u8`;
 }
 
-export function isCdnAvailable(createdAt: string, cdnEnabled: boolean, now = Date.now()): boolean {
-  return cdnEnabled && now - new Date(createdAt).getTime() <= CDN_RETENTION_MS;
+/** Still inside the CDN retention window (regardless of whether the tenant has a CDN). */
+export function isWithinCdnWindow(createdAt: string, now = Date.now()): boolean {
+  return now - new Date(createdAt).getTime() <= CDN_RETENTION_MS;
 }
 
-/** Key used for resume positions in local storage, shared by web and native. */
-export function resumeKey(tenant: string, id: string, prefix: string = 'vod_'): string {
-  return `${tenant}_${prefix}${id}`;
+export function isCdnAvailable(createdAt: string, cdnEnabled: boolean, now = Date.now()): boolean {
+  return cdnEnabled && isWithinCdnWindow(createdAt, now);
 }
