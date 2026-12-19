@@ -1,4 +1,4 @@
-import { MAX_POSITIONS, STORAGE_KEYS } from '@op/core';
+import { MAX_POSITIONS, STORAGE_KEYS, resumeKey } from '@op/core';
 import { safeLocalStorage } from './safeLocalStorage';
 
 const readMap = (key: string): Record<string, number> => {
@@ -13,7 +13,7 @@ const readMap = (key: string): Record<string, number> => {
 export const getResumePosition = (id: string, prefix: string = 'vod_', tenantId: string): number | null => {
   if (!tenantId) throw new Error('tenantId is required for getResumePosition');
   const positions = readMap(STORAGE_KEYS.positions);
-  const key = `${tenantId}_${prefix}${id}`;
+  const key = resumeKey(tenantId, id, prefix);
   return positions[key] !== undefined ? parseFloat(String(positions[key])) : null;
 };
 
@@ -22,7 +22,7 @@ export const saveResumePosition = (id: string, timestamp: number, prefix: string
   const positions = readMap(STORAGE_KEYS.positions);
   const updatedAt = readMap(STORAGE_KEYS.positionsUpdatedAt);
 
-  const key = `${tenantId}_${prefix}${id}`;
+  const key = resumeKey(tenantId, id, prefix);
   positions[key] = timestamp;
   updatedAt[key] = Date.now();
 
@@ -46,7 +46,7 @@ export const clearResumePosition = (id: string, prefix: string = 'vod_', tenantI
   if (!tenantId) throw new Error('tenantId is required for clearResumePosition');
   const positions = readMap(STORAGE_KEYS.positions);
   const updatedAt = readMap(STORAGE_KEYS.positionsUpdatedAt);
-  const key = `${tenantId}_${prefix}${id}`;
+  const key = resumeKey(tenantId, id, prefix);
   if (!(key in positions)) return;
   delete positions[key];
   delete updatedAt[key];

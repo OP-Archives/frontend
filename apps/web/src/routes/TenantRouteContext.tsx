@@ -1,3 +1,4 @@
+import { normalizeCdnBase } from '@op/core';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { TenantContext } from '@/contexts/TenantContext';
@@ -24,7 +25,7 @@ export function TenantRouteContext({ children }: { children: React.ReactNode }) 
   const currentTenantData = tenantRes?.data;
   const cdnEnabled = currentTenantData?.cdn?.enabled ?? false;
   const rawCdnUrl = currentTenantData?.cdn?.baseUrl ?? '';
-  const cdnBaseUrl = rawCdnUrl && !rawCdnUrl.startsWith('http') ? `https://${rawCdnUrl}` : rawCdnUrl;
+  const cdnBaseUrl = normalizeCdnBase(rawCdnUrl);
 
   const isListRoute = /^\/[^/]+\/(vods|games|library)(\/)?$/.test(location.pathname);
   const isPlayerRouteInTenant = isPlayerRoute && isTenantRoute;

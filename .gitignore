@@ -43,3 +43,5 @@ temp
 .opencode
 prod
 .env
+# Turborepo
+.turbo

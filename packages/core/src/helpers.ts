@@ -67,3 +67,25 @@ export function getImage(link: string | undefined, width = 40, height = 53, game
   }
   return link.replace('{width}x{height}', `${width}x${height}`);
 }
+
+/** How long a VOD stays on the tenant's CDN after it was created. */
+export const CDN_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Tenant CDN base URLs are sometimes stored without a scheme. */
+export function normalizeCdnBase(raw: string | undefined | null): string {
+  if (!raw) return '';
+  return raw.startsWith('http') ? raw : `https://${raw}`;
+}
+
+export function cdnHlsUrl(cdnBase: string, platformVodId: string): string {
+  return `${cdnBase}/videos/${platformVodId}/hls/${platformVodId}.m3u8`;
+}
+
+export function isCdnAvailable(createdAt: string, cdnEnabled: boolean, now = Date.now()): boolean {
+  return cdnEnabled && now - new Date(createdAt).getTime() <= CDN_RETENTION_MS;
+}
+
+/** Key used for resume positions in local storage, shared by web and native. */
+export function resumeKey(tenant: string, id: string, prefix: string = 'vod_'): string {
+  return `${tenant}_${prefix}${id}`;
+}

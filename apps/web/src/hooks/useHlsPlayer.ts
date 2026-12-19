@@ -1,3 +1,4 @@
+import { cdnHlsUrl } from '@op/core';
 import type { PlayerSource } from '@op/core';
 import Hls, { Events, ErrorTypes } from 'hls.js';
 import type { ErrorData } from 'hls.js';
@@ -60,7 +61,7 @@ export function useHlsPlayer({ type, cdnBase, platformVodId, playerRef }: UseHls
           setFileError('CDN URL not configured');
           return;
         }
-        const hlsUrl = `${cdnBase}/videos/${platformVodId}/hls/${platformVodId}.m3u8`;
+        const hlsUrl = cdnHlsUrl(cdnBase, platformVodId);
         setSource(hlsUrl);
 
         const videoEl = playerRef.current;
