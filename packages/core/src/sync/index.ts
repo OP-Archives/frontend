@@ -222,7 +222,11 @@ export async function importSyncCode(
 }
 
 /** Record when a synced setting changed. Call after writing one of SYNCED_SETTINGS_KEYS. */
-export function touchSettingSync(storage: { getItem(k: string): string | null; setItem(k: string, v: string): void }, key: string, now = Date.now()) {
+export function touchSettingSync(
+  storage: { getItem(k: string): string | null; setItem(k: string, v: string): void },
+  key: string,
+  now = Date.now()
+) {
   if (!(SYNCED_SETTINGS_KEYS as readonly string[]).includes(key)) return;
   const meta = parseJson<Record<string, number>>(storage.getItem(STORAGE_KEYS.settingsUpdatedAt), {});
   meta[key] = now;

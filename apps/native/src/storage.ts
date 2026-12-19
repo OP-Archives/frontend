@@ -47,3 +47,18 @@ export async function saveResumePosition(tenant: string, id: string, seconds: nu
     [STORAGE_KEYS.positionsUpdatedAt, JSON.stringify(updatedAt)],
   ]);
 }
+
+export async function clearResumePosition(tenant: string, id: string, prefix = 'vod_') {
+  const [positions, updatedAt] = await Promise.all([
+    readMap(STORAGE_KEYS.positions),
+    readMap(STORAGE_KEYS.positionsUpdatedAt),
+  ]);
+  const key = resumeKey(tenant, id, prefix);
+  if (!(key in positions)) return;
+  delete positions[key];
+  delete updatedAt[key];
+  await AsyncStorage.multiSet([
+    [STORAGE_KEYS.positions, JSON.stringify(positions)],
+    [STORAGE_KEYS.positionsUpdatedAt, JSON.stringify(updatedAt)],
+  ]);
+}

@@ -78,7 +78,12 @@ describe('encode/decode', () => {
   });
 
   it('drops malformed entries instead of failing', () => {
-    const bad = { v: 1, exportedAt: 1, positions: { good: [1, 2], bad: ['x', 2], worse: 5 }, settings: { 'chat-settings': { value: 3 } } };
+    const bad = {
+      v: 1,
+      exportedAt: 1,
+      positions: { good: [1, 2], bad: ['x', 2], worse: 5 },
+      settings: { 'chat-settings': { value: 3 } },
+    };
     const code = encodeSnapshot(bad as unknown as SyncSnapshot);
     const decoded = decodeSnapshot(code);
     expect(decoded.positions).toEqual({ good: [1, 2] });
@@ -127,7 +132,9 @@ describe('mergeSnapshots', () => {
     const local = snap({}, { 'chat-settings': { value: 'mine', updatedAt: 50 } });
     const older = snap({}, { 'chat-settings': { value: 'theirs', updatedAt: 10 } });
     expect(mergeSnapshots(local, older).merged.settings['chat-settings']?.value).toBe('mine');
-    expect(mergeSnapshots(local, older, { settings: 'replace' }).merged.settings['chat-settings']?.value).toBe('theirs');
+    expect(mergeSnapshots(local, older, { settings: 'replace' }).merged.settings['chat-settings']?.value).toBe(
+      'theirs'
+    );
     const newer = snap({}, { 'chat-settings': { value: 'theirs', updatedAt: 99 } });
     expect(mergeSnapshots(local, newer).stats.settingsApplied).toEqual(['chat-settings']);
     expect(mergeSnapshots(local, newer, { settings: 'keep' }).merged.settings['chat-settings']?.value).toBe('mine');
