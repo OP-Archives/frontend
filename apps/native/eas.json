@@ -6,7 +6,10 @@
   "build": {
     "base": {
       "environment": "preview",
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_BASE": "https://archive.overpowered.tv/api/v1"
+      }
     },
     "ios-simulator": {
       "extends": "base",
@@ -23,7 +26,8 @@
     "tv-android-apk": {
       "extends": "base",
       "env": {
-        "EXPO_TV": "1"
+        "EXPO_TV": "1",
+        "EXPO_PUBLIC_API_BASE": "https://archive.overpowered.tv/api/v1"
       },
       "android": {
         "buildType": "apk"
@@ -32,7 +36,8 @@
     "tv-ios-simulator": {
       "extends": "base",
       "env": {
-        "EXPO_TV": "1"
+        "EXPO_TV": "1",
+        "EXPO_PUBLIC_API_BASE": "https://archive.overpowered.tv/api/v1"
       },
       "ios": {
         "simulator": true
@@ -40,7 +45,10 @@
     },
     "production": {
       "environment": "production",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_BASE": "https://archive.overpowered.tv/api/v1"
+      }
     }
   },
   "submit": {

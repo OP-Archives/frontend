@@ -12,8 +12,8 @@ Monorepo for the op archive website and native apps.
 
 ```sh
 npm install
-cp apps/web/.env.example apps/web/.env        # set VITE_API_BASE
-cp apps/native/.env.example apps/native/.env  # set EXPO_PUBLIC_API_BASE
+cp apps/web/.env.example apps/web/.env        # API: https://archive.overpowered.tv/api/v1
+cp apps/native/.env.example apps/native/.env
 ```
 
 `.npmrc` sets `legacy-peer-deps`: react-native-tvos versions (e.g. `0.88.2-0`) look like
@@ -49,11 +49,9 @@ One-time setup, from `apps/native`:
 ```sh
 npx eas-cli login
 npx eas-cli init          # creates the project; copy the project ID into EAS_PROJECT_ID in app.config.ts
-npx eas-cli env:create --name EXPO_PUBLIC_API_BASE --value <your API URL> --environment preview --visibility plaintext
-npx eas-cli env:create --name EXPO_PUBLIC_API_BASE --value <your API URL> --environment production --visibility plaintext
 ```
 
-(Local `.env` files aren't uploaded to EAS, so the API URL has to be set there.)
+The API URL (`https://archive.overpowered.tv/api/v1`) is set in `eas.json`, since local `.env` files aren't uploaded to EAS.
 
 | Profile            | Builds                    | Try it on                                                             |
 | ------------------ | ------------------------- | --------------------------------------------------------------------- |
