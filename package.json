@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "turbo run dev --filter=@op/web",
     "native": "npm run start --workspace=@op/native",
-    "build": "turbo run build",
+    "build": "turbo run build && node scripts/collect-web-build.mjs",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "test": "turbo run test",
