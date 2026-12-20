@@ -1,0 +1,49 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "environment": "preview",
+      "distribution": "internal"
+    },
+    "ios-simulator": {
+      "extends": "base",
+      "ios": {
+        "simulator": true
+      }
+    },
+    "android-apk": {
+      "extends": "base",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "tv-android-apk": {
+      "extends": "base",
+      "env": {
+        "EXPO_TV": "1"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "tv-ios-simulator": {
+      "extends": "base",
+      "env": {
+        "EXPO_TV": "1"
+      },
+      "ios": {
+        "simulator": true
+      }
+    },
+    "production": {
+      "environment": "production",
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
