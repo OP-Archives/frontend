@@ -2,11 +2,11 @@
 
 Monorepo for the op archive website and native apps.
 
-| Path | What |
-|---|---|
-| `apps/web` | Website (Vite + React). `npm run dev` |
-| `apps/native` | iOS / Android / TV app (Expo + react-native-tvos). `npm run native` |
-| `packages/core` | Shared API client, types, helpers and device sync |
+| Path            | What                                                                |
+| --------------- | ------------------------------------------------------------------- |
+| `apps/web`      | Website (Vite + React). `npm run dev`                               |
+| `apps/native`   | iOS / Android / TV app (Expo + react-native-tvos). `npm run native` |
+| `packages/core` | Shared API client, types, helpers and device sync                   |
 
 ## Setup
 
@@ -55,13 +55,13 @@ npx eas-cli env:create --name EXPO_PUBLIC_API_BASE --value <your API URL> --envi
 
 (Local `.env` files aren't uploaded to EAS, so the API URL has to be set there.)
 
-| Profile | Builds | Try it on |
-|---|---|---|
-| `ios-simulator` | iPhone/iPad simulator app | [Appetize.io](https://appetize.io) in a browser, or Xcode's simulator |
-| `android-apk` | Android APK | Any Android phone, the emulator, or Appetize |
-| `tv-android-apk` | Android TV / Fire TV APK | Android TV emulator, Fire TV (`adb install`) |
-| `tv-ios-simulator` | Apple TV simulator app | Xcode's Apple TV simulator (needs a Mac) |
-| `production` | Store builds | App Store / Google Play (needs developer accounts) |
+| Profile            | Builds                    | Try it on                                                             |
+| ------------------ | ------------------------- | --------------------------------------------------------------------- |
+| `ios-simulator`    | iPhone/iPad simulator app | [Appetize.io](https://appetize.io) in a browser, or Xcode's simulator |
+| `android-apk`      | Android APK               | Any Android phone, the emulator, or Appetize                          |
+| `tv-android-apk`   | Android TV / Fire TV APK  | Android TV emulator, Fire TV (`adb install`)                          |
+| `tv-ios-simulator` | Apple TV simulator app    | Xcode's Apple TV simulator (needs a Mac)                              |
+| `production`       | Store builds              | App Store / Google Play (needs developer accounts)                    |
 
 ```sh
 npx eas-cli build --profile ios-simulator --platform ios
