@@ -3,6 +3,9 @@ import type { ExpoConfig } from 'expo/config';
 // EXPO_TV=1 builds the Android TV / Apple TV variant (see package.json "tv:*" scripts).
 const isTV = process.env.EXPO_TV === '1';
 
+// Filled in once by `npx eas-cli init` (copy the project ID it prints here).
+const EAS_PROJECT_ID = '';
+
 const config: ExpoConfig = {
   name: 'op archive',
   slug: 'op-archive',
@@ -38,6 +41,7 @@ const config: ExpoConfig = {
   ],
   extra: {
     apiBase: process.env.EXPO_PUBLIC_API_BASE,
+    ...(EAS_PROJECT_ID ? { eas: { projectId: EAS_PROJECT_ID } } : {}),
   },
 };
 
